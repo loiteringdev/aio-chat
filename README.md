@@ -1,4 +1,4 @@
-# artemis-chat
+# aio-chat
 
 A clean-slate design for a conversation platform. It lets any team put an AI assistant, built on CopilotKit and AG-UI, in front of any person, on any surface. The platform can host the runtime, or the team can host it, and it behaves the same either way.
 
