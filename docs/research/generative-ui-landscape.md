@@ -1,6 +1,6 @@
 # Generative UI: the spectrum and what is open source
 
-- **Status:** research note, 2026-12-21. It feeds §10.3 of [the design](../design.md).
+- **Status:** research note, 2026-12-21. It informed §10.3 of the [archived proposal](../archive/design.md). For current scope see the [managed chat design](../design.md).
 - **Method:** claims were checked against primary sources (specs, repositories, release notes, official docs) by direct fetch on 2026-12-21. "Inference" marks judgement rather than a sourced fact. "Unverified" marks a claim that could not be checked.
 - **Volatility:** this field moved fast in 2026. A2UI went from v0.8 to a stable v1.0, MCP Apps went from proposal to the standard every major host implements, and three products were deprecated or shut down (below). Re-check versions before relying on them.
 

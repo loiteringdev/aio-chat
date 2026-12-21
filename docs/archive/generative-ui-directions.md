@@ -1,7 +1,9 @@
 # Generative UI: directions beyond the current design
 
+> **Archived proposal.** See the [current managed chat design](../design.md). This document is not the delivery plan.
+
 - **Status:** proposal, 2026-12-21. Nothing here is part of [the design](design.md) yet. Each direction says what it would change there, and the spikes in [Iterating](#iterating) decide which ones get in.
-- **Builds on:** §10.3 of the design (the four tiers), and the survey in [research/generative-ui-landscape.md](research/generative-ui-landscape.md).
+- **Builds on:** §10.3 of the design (the four tiers), and the survey in [research/generative-ui-landscape.md](../research/generative-ui-landscape.md).
 - **Conventions:** the same as the design. Section numbers (§) refer to `design.md`. Numbers are proposed defaults.
 
 ---

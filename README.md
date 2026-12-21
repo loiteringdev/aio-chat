@@ -1,39 +1,24 @@
 # aio-chat
 
-A clean-slate design for a conversation platform. It lets any team put an AI assistant, built on CopilotKit and AG-UI, in front of any person, on any surface. The platform can host the runtime, or the team can host it, and it behaves the same either way.
+A managed, governed conversation experience that enables application teams to deliver AI assistants inside their existing products, using their existing agents, identities, data, and business systems.
 
-- **Status:** design proposal, 2026-12-18. No code yet.
-- **Design:** [docs/design.md](docs/design.md).
+**Status: design proposal and local protocol experiment, 2026-12-21.** No hosted service or installable host SDK yet.
 
-## The five bets
+## The first integration
 
-1. **The conversation is a log.** Each conversation is one append-only, encrypted event stream. Every surface is a live view of it, and every runtime writes to it.
-2. **Runtimes are workers that connect outward.** Managed and self-hosted runtimes are the same binary. A worker dials out to the platform, so a team can run one in a private network with nothing exposed.
-3. **Apps vouch for people, and agents don't handle credentials.**
-   - The host app's server mints a session. The client gets a 10-minute secret bound to a key only it holds.
-   - A credential broker injects credentials on outbound calls. Agent code never receives the person's credentials.
-   - Declared identifiers, such as member ids, are tokenized before any model sees them.
-4. **Isolated by default.** On the web, the chat runs in a cross-origin frame that the host page's scripts can't read. Running inline in the host page is an opt-in for trusted first-party hosts.
-5. **Everything is a typed, versioned release.** An experience is code. It generates typed host SDKs, deploys to previews, promotes through canaries, and can be replayed against production conversations.
+An application team registers an existing read-only AG-UI agent, adds a server route that vouches for its signed-in user, and mounts a themed web embed. The user can ask a question, reopen the conversation, see when the answer was last checked and reach the application's existing support channel.
 
-## Ways to run it
+- **aio-chat operates the experience:** the isolated embed, session boundary, approved agent routing, accessible components, diagnostics and releases.
+- **CopilotKit open source provides** the React chat UI, TypeScript Runtime, AG-UI integration and local Inspector.
+- **CopilotKit Intelligence is the proposed managed history provider**, subject to a pilot and data review. It adds replay and reconnect, not agent execution recovery.
+- **The application and agent teams retain** sign-in, agent hosting, model choice, domain permissions, tools and business outcomes.
 
-| Tier | Team runs | Conversation data lives |
-|---|---|---|
-| Managed | nothing | in the platform |
-| Bring your own worker | workers | in the platform |
-| Hybrid data plane | a whole data plane cell | in the team's infrastructure, under its keys |
-| Sovereign | everything, control plane included | in the team's infrastructure |
+No new agent engine, worker fleet, streaming protocol or parallel transcript store.
 
-## Reading the design
+## Read next
 
-| Section | Covers |
-|---|---|
-| Terms | Conventions, glossary, surface kinds, data classes, id prefixes |
-| §0-3 | The bets, personas, requirements, object model |
-| §4-6 | Architecture, the conversation log and sync protocol, runs and workers |
-| §7-9 | Identity, policy (Cedar), data governance and tokenization |
-| §10 | Surfaces: frame, inline, native, channels, voice, generative UI across four tiers (survey: [docs/research/generative-ui-landscape.md](docs/research/generative-ui-landscape.md)), performance |
-| §11 | Developer experience: experience as code, typed SDKs, CLI, inspector |
-| §12-13 | Operations; self-hosting as a product |
-| §14-16 | Rejected alternatives, risks, build order |
+1. [Managed chat design](docs/design.md) — product boundary, integration contract, data flow and pilot gates.
+2. [CopilotKit and AG-UI decision](docs/research/copilotkit-and-ag-ui.md) — source-backed options, limits and commercial questions.
+3. [Run the open-source experiment](docs/spikes/copilotkit/README.md) — synthetic remote agent, streamed text, a status card payload and in-process replay. No API key needed.
+
+The [original platform design](docs/archive/design.md), [generative UI directions](docs/archive/generative-ui-directions.md) and [UI research](docs/research/generative-ui-landscape.md) remain available for context. They are not the delivery plan.
