@@ -46,6 +46,10 @@
 | **Brokered tool** | An operation of a connector, offered to the agent as a tool and executed by the worker's tool loop through the Credential Broker. |
 | **Client tool** | A tool the host implements, such as "open this prescription's details page". |
 | **UI component** | A generative UI element from the platform's catalog (§10.3), offered to the agent as a tool. |
+| **Catalog** | The versioned vocabulary of UI components, published as an A2UI catalog with the platform's extensions (§10.3.2). |
+| **UI surface** | One region of generated UI, built from catalog components and a data model. A2UI calls it a surface. It is unrelated to a surface kind. |
+| **View** | Sandboxed UI rendered by the view host: an MCP Apps view from a connector, or a generated widget (§10.3.7). |
+| **Widget kit** | The platform-owned, pinned component kit that generated widgets are written against (§10.3.8). |
 | **Grant** | A credential held in the vault that a session or a subject can use for one connector (§7.5). |
 | **Interrupt** | A point where a run needs a person's input: an approval, a form, a sign-in. It follows AG-UI's interrupt-aware run lifecycle. |
 | **Data class** | The sensitivity of a value, from the ordered list in [Data classes](#data-classes). |
@@ -328,7 +332,7 @@ Every entry has an envelope. The payload is an AG-UI event or a platform event.
 
 **Streaming deltas are stored individually.** In the hot tier, each `TEXT_MESSAGE_CONTENT` delta is its own event, so a client that reconnects in the middle of an answer resumes at the exact character. Snapshots and archives fold a finished message's deltas into one message.
 
-**AG-UI events.** Events the agent emits are stored with their AG-UI type and payload unchanged, after the worker's guardrails and tokenization (§6.2).
+**AG-UI events.** Events the agent emits are stored with their AG-UI type and payload unchanged, after the worker's guardrails and tokenization (§6.2). Generative UI is stored as AG-UI activity events (`ACTIVITY_SNAPSHOT`, `ACTIVITY_DELTA`) carrying A2UI or MCP Apps payloads (§10.3.3).
 
 **Platform events.**
 
@@ -338,6 +342,7 @@ Every entry has an envelope. The payload is an AG-UI event or a platform event.
 | `context.updated` | gateway | A session put or deleted a context entry | `{session, key, value}`; no `value` means deleted |
 | `interrupt.resolved` | gateway | Someone answered an interrupt | `{interruptId, status, payload}`; `status` is `resolved` or `cancelled` |
 | `feedback.submitted` | gateway | The person rated an answer | `{messageId, rating, comment}` |
+| `ui.action` | gateway | The person acted on a UI surface or a view, outside an interrupt | `{surfaceId, actionId, name, context}` (§10.3.6) |
 | `participant.joined`, `participant.left` | gateway | A session started or stopped following the conversation | `{session, kind, surface}`; `kind` is `subject` or `human_agent` |
 | `run.queued` | scheduler | A run was created and waits for a worker | `{trigger, release}` |
 | `run.parked` | scheduler | A run released its worker to wait | `{reason, wakeBy}` |
@@ -365,7 +370,8 @@ The client side is deliberately boring HTTP, so it works through corporate proxi
 | Tail | `GET /v1/conversations/{id}/events?after=<seq>`, with `Accept: text/event-stream` | Server-sent events (SSE). The rules for this stream are below the table. |
 | Command | `POST /v1/conversations/{id}/commands` `{id, type, …}` | `202 {seq}`: the `seq` of the event the command appended. Other responses are below. |
 | Detokenize | `POST /v1/conversations/{id}/detokenize` `{tokens}` | `{values}` (§9.3) |
-| Declare surface capabilities | `PUT /v1/sessions/{id}/surface` `{catalog, components, locale, viewport}` | `204` (§10.3) |
+| Declare surface capabilities | `PUT /v1/sessions/{id}/surface` `{catalogs, a2ui, views, locale, viewport, platform}` | `204` (§10.3.4) |
+| Artefact | `GET /v1/conversations/{id}/artifacts/{hash}` | A connector view template or a compiled widget, authorized like the event that names it (§10.3.3) |
 
 The tail's stream rules:
 
@@ -398,6 +404,7 @@ The tail's stream rules:
 | `state.patch` | `{patch}`, a JSON Patch (RFC 6902) | The subject's sessions, if the release allows clients to write state | AG-UI `STATE_DELTA` | None |
 | `handoff.request` | `{reason}` | The subject's sessions | `handoff.requested` | None |
 | `feedback.submit` | `{messageId, rating, comment}` | The subject's sessions | `feedback.submitted` | None |
+| `ui.action` | `{surfaceId, actionId, name, context}` | The subject's sessions | `interrupt.resolved` for an input component's UI surface, otherwise `ui.action`. `409 ui_surface_closed` for a closed or superseded UI surface. | Resumes the parked run, or starts a run (§10.3.6) |
 
 **Ordering and concurrency.**
 
@@ -526,7 +533,8 @@ The tail's stream rules:
                    if the tool needs approval: append an interrupt, and park
                    brokered tool: execute it through the egress module (§7.5)
                    client tool:   route it to the target session (§5.2)
-                   UI component:  append it for surfaces to render (§10.3)
+                   UI:            authorize (Cedar: ui.render); validate against the catalog;
+                                  compile a widget (§10.3.8); append the activity (§10.3.3)
                    subagent:      call it as an AG-UI agent, with its own agent call token
 6. guard       output guardrails on everything the agent emits                     (Cedar: output.emit)
 7. append      events to the store, under the run's lease
@@ -541,6 +549,7 @@ The tail's stream rules:
   - an identifier of a declared type that isn't a token;
   - an echo of a prompt injection;
   - an image from an origin that isn't on the release's allowlist;
+  - in UI payloads: the same identifier and origin checks on every prop and data model value, and A2UI strict validation (§10.3.9);
   - the release's own checks.
 - **Outcome.** For each finding, policy (`output.emit`) decides whether to block, redact or allow it.
 - **Whole-message checks.** Checks that need the whole message, such as "every factual claim has a citation", run when the message ends. A failure appends a retraction, and surfaces replace the message with "This answer was removed".
@@ -813,6 +822,7 @@ The worker always sets `context.confirmation`. It is `"user_confirmed"` when the
 | Tool loop (worker) | `tool.call` | Whether each tool call may run, and whether it needs approval | tokenized arguments, confirmation, surface |
 | Broker egress | `connector.call` | Whether this subject, agent and release may reach this connector for this purpose | connector, operation, mode (1, 2 or 3) |
 | Output (worker) | `output.emit` | What to do with each guardrail finding: block, redact or allow | finding type, data class |
+| UI (worker) | `ui.render` | Whether a UI surface or a view may be shown, at which tier and in which mode | tier, mode, components, surface, data class, release flags (§10.3.9) |
 
 **Not Cedar.** Rate limits and quotas are configured numbers, which the gateway and the scheduler enforce.
 
@@ -981,38 +991,245 @@ Isolation by default only works if the frame is indistinguishable from inline. T
 | Browsers blocking cookies in frames | The frame uses no cookies at all. Authentication is the DPoP-bound client secret, so blocking third-party cookies has no effect. |
 | CSP on strict host pages | For `embed`, two entries: `script-src` for the loader's origin, and `frame-src` for the embed origin. For `inline`, `script-src` for the SDK's origin and `connect-src` for the cell. Neither needs inline scripts or styles. |
 
-### 10.3 Generative UI that works on every surface
+### 10.3 Generative UI across the spectrum
 
-- **A semantic component catalog.**
-  - **What it is.** A versioned list of components (semver).
-  - **What each component has.** A JSON Schema for its props, and a required text fallback template.
-  - **How it renders.** Each surface renders the components natively.
+Generative UI is a spectrum: from components the developer built, through layouts the agent composes from a fixed vocabulary, to code the model writes. The platform supports all of it, through one catalog, one log format and one sandbox. The survey behind this section, with versions and sources as of 2026-12-21, is in [research/generative-ui-landscape.md](research/generative-ui-landscape.md).
+
+#### 10.3.1 Four tiers
+
+| Tier | Who decides the layout | What the agent emits | Rendered by | Reviewable before release | Surface kinds | Default |
+|---|---|---|---|---|---|---|
+| **1. Controlled** | The catalog, per component | A component tool call, such as `ui_card(props)` | Native catalog renderers (§10.3.2) | Yes: each component and its schema | All | On |
+| **2. Declarative** | The agent, from the catalog's vocabulary | A UI surface: a tree of catalog components and a data model, in A2UI | Native catalog renderers | **Fixed mode:** yes, the template is in the release. **Dynamic mode:** no, only its vocabulary is. | All; channels through compilers (§10.3.5) | Fixed mode on; dynamic mode off |
+| **3. Connector views** | The authors of an MCP connector | A call to an MCP tool that declares an MCP Apps view | The view host (§10.3.7) | Yes: the template is hashed and pinned in the release | `embed`, `inline`; `ios` and `android` in a WebView | Off |
+| **4. Generated widgets** | The model, writing code | A request for a widget, which the worker generates against the platform's widget kit | The view host (§10.3.7, §10.3.8) | No: only the kit and the lint rules are | `embed`, `inline` | Off |
+
+The rules that follow from the table:
+
+- **Higher tiers fall back to lower ones.** Every tier 2, 3 and 4 artefact carries a text fallback, and may name a tier 1 or tier 2 equivalent (§10.3.4).
+- **High-trust UI stays at tier 1.** `confirmation`, `sign_in`, `connect`, `consent`, the handoff banner and `identifier` (which shows a resolved PHI identifier) render only as catalog components. An org policy enforces it (§10.3.9). These are the components a person must be able to trust to be what they look like.
+- **Facts come from tools, not from UI.** At every tier, a value the person acts on, such as a cost, a quantity or a refill date, arrives as data: a tool result or a derived field (§9.3). A tier 2 template or tier 4 code may arrange and format it. It never computes it. A production generated widget studied for this design shipped a readout with its sign dropped, and nothing checked.
+
+#### 10.3.2 One catalog, published as an A2UI catalog
+
+- **The format.** The platform catalog is an [A2UI](https://a2ui.org) v1.0 catalog (`catalogId: "chat.example/catalog"`, version `1.4`), defined in JSON Schema and versioned with semver.
+  - **Why A2UI.** It is the only stable, vendor-neutral declarative UI spec with native renderers. It names AG-UI as its transport. CopilotKit, assistant-ui, OpenUI and Google's ADK all render it.
+  - **What A2UI gives.** UI as data, not code. A flat component tree that streams. A data model with bindings and validation. Actions back to the agent. Accessibility attributes in the spec.
+- **What the platform adds to each component**, as catalog extensions:
+  - a required text fallback template;
+  - a data class for each prop, which the worker uses to compute the event's class (§5.1);
+  - the surface kinds it renders on, and its channel mappings (§10.3.5);
+  - whether it collects input, which makes it an interrupt;
+  - its description and A2UI `instructions`, which are what the model reads to choose it. They are part of the release, and evals cover them.
 
   | Group | Components |
   |---|---|
-  | Content | card, list, table, chart, citation, media |
-  | Input | form, choice, date picker |
+  | Content | card, list, table, chart, citation, media, `identifier` |
+  | Input | form, choice, date picker, slider |
   | Flow | confirmation, status timeline, progress, receipt |
-  | Session | `sign_in`, `connect` (OAuth consent), handoff banner |
+  | Session | `sign_in`, `connect` (OAuth consent), `consent`, handoff banner |
+  | Layout (tier 2 only) | row, column, tabs, divider, A2UI's layout primitives |
 
-- **How an agent renders a component.**
-  - **Components are tools.** The worker offers each component that the target session supports as a tool, such as `ui_card` or `ui_confirmation`. The tool's arguments are the component's props. This is the tool-call style of generative UI that CopilotKit renders.
+- **Tier 1 is a one-component tier 2.** The worker turns a tool call such as `ui_card(props)` into an A2UI `createSurface` that holds one `card` with those props. So each surface kind has one renderer stack, and the log has one UI format.
   - **Display components.** A display component's tool call completes at once.
-  - **Input components are interrupts.** These are form, choice, date picker, confirmation, `sign_in` and `connect`. The run parks until the person responds.
-- **Negotiation.**
-  - **Declaring capabilities.** After it obtains its session, a client declares what it can render, with `PUT /v1/sessions/{id}/surface` `{catalog: "1.4", components, locale, viewport}`.
-  - **What the agent is offered.** A run offers the agent only the components its target session supports.
-- **Fallback.**
-  - **Every component event carries its rendered text fallback.** Any surface that can't render a component shows the fallback instead. That includes a second device with an older SDK.
-  - **Per channel.** Teams gets components mapped to Adaptive Cards. Voice speaks the fallback, and asks for confirmations aloud.
-  - **One response.** The agent writes one response for every surface.
+  - **Input components are interrupts.** These are form, choice, date picker, slider, confirmation, `sign_in`, `connect` and `consent`. The run parks until the person responds.
+- **Tier 2 has two modes.**
+  - **Fixed mode.** The release holds reviewed UI surface templates, such as `ui/surfaces/refill-summary.a2ui.json`. The agent calls `ui_surface(template, data)` and supplies only the data. Clinical and regulated flows should use fixed mode.
+  - **Dynamic mode.** The agent calls `ui_surface` with a tree it composes from the catalog. The release enables it, and policy can forbid it (§10.3.9).
+- **Renderers.**
+
+  | Surface kind | Renderer |
+  |---|---|
+  | `embed`, `inline` | CopilotKit's A2UI renderer, with the platform catalog's components |
+  | `ios` | A2UI's SwiftUI renderer, inside `ChatKit` |
+  | `android` | A2UI's Jetpack Compose renderer, inside `chat-android`. It supports A2UI 0.9.1 only today (§15). |
+  | `teams`, `slack`, `sms`, `email`, `voice` | Compilers in the channel adapters (§10.3.5) |
+
 - **Custom components.**
-  - **Where they're allowed.** An app may register its own components for `inline`, `ios` and `android` placements, each with a schema and a text fallback in the contract.
+  - **Where they're allowed.** An app may register its own catalog, namespaced (`app_cvs_ios/rx-card`), with the same extensions, for `inline`, `ios` and `android` placements.
   - **Never in a frame.** `embed` sessions are never offered them, because a frame can't render host DOM.
-- **Sandboxed open-ended UI.**
-  - **What it covers.** HTML the agent writes, and MCP Apps.
-  - **Where it renders.** In a nested iframe on a separate sandbox origin. The iframe has the `sandbox` attribute without `allow-same-origin`, and a CSP whose `connect-src` is the release's allowlist.
-  - **Off by default.** It is off unless the release enables it.
+- **"UI surface" is not "surface kind".** A2UI calls one region of UI a surface. This document says **UI surface** for that, and keeps **surface kind** and **surface instance** for clients.
+
+#### 10.3.3 On the wire and in the log
+
+- **UI travels as AG-UI 1.0 activity events.** The worker appends `ACTIVITY_SNAPSHOT` and `ACTIVITY_DELTA` events. The store keeps them unchanged, like every AG-UI event.
+
+  | `activityType` | `content` |
+  |---|---|
+  | `a2ui-surface` | A2UI messages for one UI surface: tiers 1 and 2 |
+  | `mcp-app` | `{connector, template, templateHash, toolCallId, fallback, fallbackSurface}`: tier 3 |
+  | `widget` | `{artifact, kit, fallback, fallbackSurface, initialHeight}`: tier 4 |
+
+- **No framework payloads in the log.** The log never holds CopilotKit-specific, json-render or other library payloads, so a renderer can be replaced without migrating any conversation.
+- **Streaming.** As a component tool call's arguments stream (`TOOL_CALL_ARGS`), the worker validates them as they arrive and appends `ACTIVITY_DELTA` events. A2UI renders a child that hasn't arrived as a placeholder, so a UI surface fills in as it streams. A client that reconnects mid-stream resumes it from its cursor, the same as text.
+- **Artefacts.**
+  - **Where they live.** Tier 3 templates and tier 4 compiled widgets are stored by content hash in the cell's object storage, encrypted under the conversation's key for the event's class.
+  - **How clients get them.** `GET /v1/conversations/{id}/artifacts/{hash}`. The gateway authorizes the request exactly as it would deliver the event that names the artefact.
+  - **Why.** Events carry only the hash, so snapshots stay small.
+
+#### 10.3.4 Negotiation and fallback
+
+- **Declaring capabilities.** After it obtains its session, a client declares what it can render:
+
+  ```jsonc
+  // PUT /v1/sessions/{id}/surface
+  {
+    "catalogs": [{ "id": "chat.example/catalog", "version": "1.4" }, { "id": "app_cvs_ios/rx-card", "version": "1.0" }],
+    "a2ui": "1.0",                                          // or "0.9.1"
+    "views": { "mcpApps": "2026-01-26", "kit": "1.2" },     // absent when the client can't host a view
+    "locale": "en-US",
+    "viewport": { "width": 390, "height": 844 },
+    "platform": "mobile"                                    // "web", "desktop" or "mobile"
+  }
+  ```
+
+- **What the agent is offered.** A run offers the agent only the components, modes and tiers that its target session supports, that its release enables, and that policy permits (§10.3.9).
+- **A2UI version skew.** The worker writes A2UI 1.0. For a session that declares 0.9.1, the gateway converts each event on delivery. A construct with no 0.9.1 equivalent is delivered as its fallback.
+- **The fallback chain.** A session shows the first of these that it can render:
+  1. the artefact itself;
+  2. the tier 1 or tier 2 equivalent the artefact names, `fallbackSurface`;
+  3. the text fallback.
+- **Each device chooses for itself.** Two devices following one conversation may show different tiers. The phone may show a widget's declarative equivalent while the laptop shows the widget. That includes a second device with an older SDK.
+- **One response.** The agent writes one response for every surface.
+
+#### 10.3.5 Channels and voice: compile, don't re-prompt
+
+Channel adapters compile UI surfaces into each channel's format, on the platform's servers. The agent never writes channel-specific UI.
+
+| Surface kind | Compiled to | Actions return as |
+|---|---|---|
+| `teams` | Adaptive Cards, at version 1.5. Microsoft's Teams and Copilot Studio docs disagree on whether Teams renders 1.6; move up when that is settled. | `Action.Execute` or `Action.Submit`, mapped to `ui.action` |
+| `slack` | Block Kit | Interactivity payloads, mapped to `ui.action` |
+| `sms`, `email` | The text fallback, with choices as a numbered list | A reply with the number or keyword, mapped to `ui.action` |
+| `voice` | The fallback, spoken. Confirmations are asked aloud. | A spoken answer, read back for confirmation before it counts |
+
+- **What doesn't compile.** A UI surface that uses a component with no mapping for the channel goes as its text fallback. Tiers 3 and 4 always go as their `fallbackSurface` or their text fallback.
+- **Prior art.** json-render (`@json-render/chat`), assistant-ui and OpenUI each compile one spec to Block Kit and Adaptive Cards. Borrow their mapping tables. Own the code, because the mappings carry the catalog's extensions.
+
+#### 10.3.6 Actions: how UI talks back
+
+- **One command, `ui.action`.** `{surfaceId, actionId, name, context}`. A2UI's `action` event, channel submits and view messages (§10.3.7) all map onto it.
+  - **Into an interrupt.** If the UI surface was created by an input component, the gateway converts the action into an `interrupt.resolve` for it, and the parked run resumes.
+  - **Otherwise** it appends `ui.action` and starts a run, under `runs.concurrency`, the same as `message.send`.
+- **Stale actions are rejected.** Each action carries the `actionId` its renderer received. The gateway rejects an action on a UI surface that was deleted, resolved or superseded with `409 ui_surface_closed`. So a double-clicked submit, or a card left open in Teams for a week, can't fire twice. Copilot Studio's docs describe this failure.
+- **What an action carries.** Only the data model paths that the component's action declares, classified by their catalog classes. A2UI's `sendDataModel` is never enabled: it sends the whole data model with every action, and in a pharmacy flow that holds PHI.
+- **User activation.** Catalog functions with side effects must declare A2UI's `requiresUserActivation`, and renderers enforce it. `confirm-writes` (§8) still applies to whatever tool the run then calls.
+
+#### 10.3.7 The view host: sandboxed UI for tiers 3 and 4
+
+Tiers 3 and 4 render through one component, the **view host**, which speaks [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) (spec 2026-01-26).
+
+- **Why MCP Apps.** It is the iframe contract that Claude, ChatGPT, Microsoft 365 Copilot and VS Code all implement, and CopilotKit renders it over AG-UI. Using it for the platform's own generated widgets too means one sandbox, one message set and one security review.
+- **Where the view host runs.**
+  - `embed`: inside the frame. `inline`: inside the host page. Both use MCP Apps' AppBridge.
+  - `ios` and `android`: inside a WebView the native SDK owns, with `platform: "mobile"` and `safeAreaInsets` in the host context.
+  - Channels and voice never host views.
+- **Origin: one per view.** Every view is served from its own hashed origin, on a registrable domain used for nothing else: `https://<h>.views.chat.example`, where `<h>` is the first 32 hex characters of the SHA-256 of the release id and the template or artefact hash.
+  - Claude (`claudemcpcontent.com`), OpenAI (`web-sandbox.oaiusercontent.com`) and Google (`usercontent.goog`) all converged on hashed origins on a dedicated domain.
+  - So two views never share an origin, and no view shares an origin with the embed frame or with the host.
+- **The frame.**
+  - **Sandbox flags.** `sandbox="allow-scripts allow-same-origin"`, which MCP Apps requires. It is safe only because the origin is distinct: on the same origin, a document with both flags can remove its own sandbox.
+  - **Never granted.** `allow-top-navigation`, `allow-popups`, `allow-popups-to-escape-sandbox`, `allow-forms`, `allow-downloads` and `allow-modals`. Links go through `ui/open-link` and downloads through `ui/download-file`, and the person confirms both in host chrome.
+  - **`credentialless`**, where the browser supports it (Chromium only), as defence in depth.
+  - **Permissions policy.** The `allow` attribute grants nothing by default. A connector view's declared `permissions` (camera, microphone, geolocation, clipboard) each need a release setting and an org policy.
+- **Content never sits at an unauthenticated URL.**
+  - **The shim.** A view origin serves only a fixed, content-free shim page, with the CSP in HTTP headers, as MCP Apps requires.
+  - **The content.** The view host fetches the artefact through the gateway with the session's DPoP credential (§10.3.3), and posts it into the shim, which renders it.
+  - **Prior art.** MCP Apps permits this single-frame pattern, and likens it to Google's SafeContentFrame. The `safe-content-frame` package (MIT) implements it.
+- **CSP.** The shim server sets it from a descriptor that the gateway signs into the view's URL.
+
+  | Directive | Tier 3: connector view | Tier 4: generated widget |
+  |---|---|---|
+  | `default-src` | `'none'` | `'none'` |
+  | `script-src`, `style-src` | the shim, and the template's declared `resourceDomains` that are on the release's allowlist | the shim and `kit.views.chat.example` |
+  | `img-src`, `font-src`, `media-src` | the same | the kit origin and `data:` |
+  | `connect-src` | the declared `connectDomains` that are on the release's allowlist | `'none'` |
+  | `frame-src` | the declared `frameDomains` that are on the release's allowlist, else `'none'` | `'none'` |
+  | `form-action`, `base-uri` | `'none'` | `'none'` |
+
+  An undeclared domain is never allowed. A declared domain that isn't on the release's allowlist fails the release build, not the render.
+- **Messages.**
+  - **Checking the sender.** The view host accepts a message only when `event.source === iframe.contentWindow` and `event.origin` is the view's exact origin. It never posts with `'*'`.
+  - **View to host.**
+
+    | Message | What the platform does with it |
+    |---|---|
+    | `tools/call` | Becomes a `ui.action` naming the tool. The run calls it through the normal tool loop, so `tool.call` policy, `confirm-writes` and the broker all apply. A view can call only the tools the release lists for it, and only those whose MCP Apps `visibility` includes `app`. |
+    | `ui/message` | Becomes a `message.send` from the person, shown as coming from the view. It is tokenized and classified like typed text, because a view can be the target of a prompt injection. |
+    | `ui/update-model-context` | A `context.put` under a key the release declares for the view, with a declared schema and class. Undeclared context is dropped. |
+    | `ui/open-link`, `ui/download-file` | Confirmed by the person in host chrome. Links are checked against the release's allowlist. |
+    | `ui/set-view-state` | Kept per session by the view host. Never sent to the model, as MCP Apps requires. |
+    | `sampling/createMessage`, `resources/read` | Denied unless the release enables them for that connector |
+
+  - **Host to view.** `tool-input`, `tool-input-partial`, `tool-result`, `tool-cancelled`, `size-changed` and `host-context-changed`. The host context carries the placement's design tokens, mapped to MCP Apps' standard `styles.variables`.
+- **PHI in a view.**
+  - A view receives tool results tokenized.
+  - The view host resolves declared identifier fields before passing them in only when the view's `connect-src` is `'none'`. So a view that sees real identifiers can't send anything anywhere, and a view with network access only ever sees tokens.
+- **Against phishing.**
+  - **Named source.** Every view is drawn inside host chrome that names where it came from: "From Formulary Lookup", or "Made by the assistant".
+  - **No cover.** A view can't cover the chat's input.
+  - **No secret fields.** A view can't collect a password, a card number or a one-time code. The shim removes such inputs, and the tier 4 lint rejects them.
+- **Size and display modes.** The view host sizes the frame from `size-changed`, within the layout's limits, the way the loader sizes the embed frame (§10.2). A view may ask for `fullscreen` or `pip`. The person always sees a host control to leave it.
+- **Restoring a view.** A view is restored from the log on reload or on another device. Its event names the connector, the pinned template hash and the tool call, not a server URL, so moving an MCP server doesn't break old conversations. CopilotKit's docs warn that restoration breaks when a server id isn't stable.
+
+#### 10.3.8 Generated widgets: tier 4
+
+This tier turns the pattern of Google Search's AI Mode widgets into a platform feature. It is off unless the release enables it. Its first version is web only.
+
+- **The widget kit.** A platform-owned component kit, versioned (`kit 1.2`). It is served from `kit.views.chat.example` at immutable, content-hashed URLs, so browsers cache it across widgets. It contains:
+  - React, and a fixed set of accessible Radix-based components in the style of shadcn/ui (slider, toggle group, select, tooltip and similar), plus the catalog's chart primitives, and nothing else;
+  - Tailwind CSS whose theme resolves to the placement's design tokens, with fallbacks;
+  - stable `kit-*` class hooks on every element, so the platform can restyle the kit without touching generated code;
+  - sanitizers in the kit's components that drop colour, size and spacing overrides passed to them;
+  - fonts served from the kit origin. Never from a third party, because every external font or image request is a way for data to leave.
+- **Generation.**
+  - **The request.** The agent calls the `ui_widget` tool with `{purpose, data, fallback, fallbackSurface}`. `data` references the tool results the widget presents.
+  - **Who writes the code.** The worker generates the component with the release's widget model and the kit's instructions. The agent never writes code, so its own context stays small. This is the two-step design of AG-UI's draft "Generative User Interfaces" extension.
+- **The compile step** runs inside the worker's sandbox (§6.3), and fails closed:
+  1. **Lint** the source's syntax tree. It rejects:
+     - imports outside the kit;
+     - `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `eval`, `Function`, dynamic `import()`, web storage, `document.cookie`, `window.parent`, `window.top`, `window.open` and `postMessage`;
+     - literal colours anywhere, raw SVG included: hex, `rgb()`, `hsl()` and palette classes;
+     - password, payment and one-time code inputs;
+     - an `<svg>` without `role` and `aria-label`.
+  2. **Bundle** it with the kit as externals, with esbuild, into one HTML document.
+  3. **Render** it once in a headless browser with its data, and run an accessibility check (axe-core). A runtime error or a serious violation fails the step.
+  4. **Repair once.** On a failure, the worker gives the errors to the widget model for one more attempt. On a second failure, the run uses `fallbackSurface`, or the text fallback.
+  5. **Store** the artefact (§10.3.3) and append the `widget` activity.
+- **What a widget may do.**
+  - It is deterministic: the same source and data always render the same thing.
+  - It holds only local UI state.
+  - It presents and explores the data it was given, and computes only display values: positions, interpolation, unit formatting. A value the person acts on must be in `data` (§10.3.1).
+- **Latency.** Google reports "a minute or two" to generate a full page. A widget is smaller, but it is still kept off the first-token path. The run appends a placeholder UI surface at once and keeps streaming text. The widget replaces the placeholder when it is stored. Budgets are in §10.4.
+- **Replay and evals.** A widget is a pure function of its source and its data. So `chat replay` re-renders recorded widgets against a candidate kit, and visual and accessibility diffs are promotion gates (§12).
+
+#### 10.3.9 Policy, guardrails and accessibility across the tiers
+
+- **The Cedar action `ui.render`.** The worker asks it before appending any UI. `context` carries `tier`, `mode` (`fixed` or `dynamic`), `components`, `surface` and the run's `dataClass`. Two org policies to start every org with:
+
+  ```cedar
+  @id("high-trust-ui-is-controlled")
+  @reason("Confirmations, sign-in, consent and PHI identifiers render only as catalog components")
+  forbid (principal, action == Action::"ui.render", resource is Experience)
+  when { context.tier > 1 &&
+         context.components.containsAny(["confirmation", "sign_in", "connect", "consent", "identifier"]) };
+
+  @id("no-generated-code-with-phi")
+  @reason("Generated widgets may present PHI only in releases cleared for it")
+  forbid (principal, action == Action::"ui.render", resource is Experience)
+  when { context.tier == 4 && context.dataClass == "phi" }
+  unless { context.release.phiWidgets };
+  ```
+
+- **Output guardrails check UI too (§6.2, step 6).**
+  - **Identifiers.** Every string prop and data model value is checked for an untokenized declared identifier.
+  - **Origins.** Every image, video, link and `openUrl` target is checked against the release's allowlist, the same rule as images in text (§10.5).
+  - **Validation.** Payloads are validated in A2UI's strict mode. An unknown component or a bad prop returns to the agent as a tool error it can correct.
+- **Audit.** Every `ui.action`, every view message and every compile result is in the log. So the inspector and the audit trail show what the person saw and what they pressed.
+- **Accessibility.**
+  - **Tiers 1 and 2.** The catalog renderers meet WCAG 2.2 AA on every surface kind, under the regression suite in §10.2. A2UI's label, description and `live` attributes map to each platform's accessibility API.
+  - **Tier 3.** The platform can't enforce it. The release lists each connector view with its owner, and org policy decides whether members may see it.
+  - **Tier 4.** The lint, the compile-time accessibility check and the kit's own accessible components.
 
 ### 10.4 Performance budgets
 
@@ -1026,6 +1243,10 @@ Isolation by default only works if the frame is indistinguishable from inline. T
 | Platform overhead on time to first token | ≤ 100 ms p95 | As defined in N1 |
 | Back in place after a network drop | ≤ 1 s p75 after the network returns | Real-user monitoring: from the browser's `online` event until the stream delivers events again |
 | Frame UI bundle | ≤ 250 KB gzipped for the core; components load on demand | In CI; the build fails above it |
+| UI surface first paint | ≤ 100 ms p75 after its first activity event reaches the client | Real-user monitoring, per surface kind |
+| View ready | ≤ 300 ms p75 from the activity event to the view's first paint, with the kit cached | Real-user monitoring |
+| Generated widget | ≤ 20 s p75 from the `ui_widget` call to the stored artefact. The step times out at 60 s and uses the fallback. | At the worker, per release |
+| Widget kit | ≤ 150 KB gzipped, cached across widgets | In CI; the build fails above it |
 
 Synthetic user journeys run against every release candidate. Real-user monitoring reports each metric per experience.
 
@@ -1086,7 +1307,14 @@ export default defineExperience({
     con_formulary:  { operations: "*" },
   },
 
-  ui: { components: ["card", "list", "confirmation", "status_timeline"], greeting: "copy/greeting.md" },
+  ui: {
+    catalog: "1.4",
+    components: ["card", "list", "table", "chart", "confirmation", "status_timeline"],   // tier 1
+    surfaces: { fixed: "./ui/surfaces/*.a2ui.json", dynamic: false },                    // tier 2 (§10.3.2)
+    views: { con_formulary: { templates: ["ui://formulary/compare"], tools: ["compareCoverage"] } },   // tier 3
+    widgets: false,                                                                      // tier 4 (§10.3.8)
+    greeting: "copy/greeting.md",
+  },
   runs: { concurrency: "queue", waits: { approval: "P3D", human: "P3D" } },
   policy: "./policy/*.cedar",
   data: { textClass: "confidential", retention: { phi: "P30D", default: "P90D" } },
@@ -1120,6 +1348,8 @@ export default defineExperience({
 - every bound connector operation exists;
 - every client tool's surface kinds are among the placements' surface kinds;
 - every component exists in the catalog version;
+- every fixed UI surface template validates against the catalog, in A2UI strict mode;
+- every connector view template is fetched, hashed and pinned, and every domain its CSP declares is on the release's allowlist;
 - retention values are within the org's limits.
 
 **Compiled into a release.**
@@ -1185,6 +1415,7 @@ The inspector is available in `chat dev`, in previews, and in production for a d
 - **policy decisions, with their reasons**;
 - **contract diagnostics**, such as "the agent expected `selection`, which wasn't sent" or "client tool `print_card` isn't implemented on this surface";
 - tokens and cost per run;
+- **UI**: each UI surface as every surface kind renders it, including its fallback; its data model and actions; and, for a widget, the source, lint findings and compile result;
 - "Copy as test", which turns the conversation into a `chat test` fixture.
 
 ### 11.5 Debug visibility in production
@@ -1263,8 +1494,8 @@ All four tiers use the same binaries, protocols, policy engine and conformance s
 
 ### 13.2 What is open
 
-- **Published as open specifications:** the Sync Protocol, the Run Protocol, the experience contract schema and the generative UI catalog.
-- **Open source, under Apache 2.0:** the worker, `chat dev`, the SDKs and the conformance suite. Openness drives adoption across teams.
+- **Published as open specifications:** the Sync Protocol, the Run Protocol, the experience contract schema, and the generative UI catalog as an A2UI catalog with the platform's extensions. UI uses existing open standards rather than new ones: A2UI for declarative UI, MCP Apps for views, AG-UI for transport.
+- **Open source, under Apache 2.0:** the worker, `chat dev`, the SDKs, the catalog renderers, the channel compilers, the widget kit and the conformance suite. Openness drives adoption across teams.
 - **Licensed, or managed only:** the control plane and the operational tooling.
 
 ### 13.3 Conformance and compatibility
@@ -1275,7 +1506,9 @@ All four tiers use the same binaries, protocols, policy engine and conformance s
   - that no credential appears in a run's input;
   - tokenization on egress;
   - crypto-shredding;
-  - that the guardrail stages are present and in order.
+  - that the guardrail stages are present and in order;
+  - each renderer and channel compiler, against the catalog's rendering, fallback and accessibility tests;
+  - the view host's sandbox flags, CSP headers and message checks.
 - **Passing it is required.** A hybrid cell or a team pool must pass it to receive production traffic, and must pass it again on every version upgrade.
 - **Version skew.**
   - **Cells and workers.** They may run up to two minor versions behind the control plane (N-2). A cell refuses a worker more than two minor versions behind it.
@@ -1295,6 +1528,12 @@ All four tiers use the same binaries, protocols, policy engine and conformance s
 | A custom policy language, or policy in code | Security can't review it, and no one can analyze it. Cedar is both reviewable and analyzable. |
 | Each team runs its own runtime as a server, with the platform as a proxy in front | Each team rebuilds identity, policy, persistence and tenancy, and the copies drift apart. Workers give teams control of compute without fragmenting the product. |
 | Build our own chat UI from scratch | CopilotKit's UI and agent adapters are good, and they keep improving. Own the platform seams, not the widgets. |
+| A platform-specific declarative UI format | A2UI v1.0 is stable and vendor-neutral, has native renderers, and names AG-UI as its transport. A private format would need its own renderer on every platform. |
+| Adaptive Cards as the canonical UI format | It doesn't stream or update incrementally, and it changes slowly. It is the right output for Teams, so the Teams adapter compiles to it (§10.3.5). |
+| Framework payloads in the log (CopilotKit's, json-render's, OpenUI Lang) | The log outlives any frontend library. In 2026 alone, Tambo Cloud shut down, Thesys C1 was archived, and Flutter GenUI and RSC `streamUI` were deprecated. |
+| Raw model-written HTML, as in Google's generative UI research | It can't be themed, linted or replayed reliably, and Google reports a minute or two to generate a page. The widget kit keeps the flexibility and makes the output checkable (§10.3.8). |
+| Remote DOM, to render sandboxed code as host-native components | It is the only route from generated code to native components, but native apps would need an on-device JavaScript sandbox. Revisit it if tier 4 is needed on `ios` and `android`. |
+| Views sandboxed without `allow-same-origin` | It contradicts MCP Apps, which requires the flag, and adds no protection once every view has its own origin (§10.3.7). |
 
 ## 15. Risks and hard problems
 
@@ -1309,16 +1548,20 @@ All four tiers use the same binaries, protocols, policy engine and conformance s
 | **Self-reported model usage** | Agents that don't use the model gateway report their own token counts | Budgets still stop runs, which the scheduler controls. Dashboards mark the figures self-reported. Managed pools can require the model gateway. |
 | **Adoption cost of "experience as code"** | Some teams want a console, not a repository | **One source of truth.** Each experience has exactly one, chosen when it's created: a repository or the console. **Same format.** The console writes the same definition format. **One-way handover.** The console can hand an experience over to a repository, but not back. |
 | **One more hop** | Gateway → worker adds latency | The hop is in-region, over one multiplexed connection. The 100 ms platform budget (N1) is measured in CI and production, not assumed. |
+| **Generative UI churn** | A2UI went from 0.8 to a stable 1.0 within a year, and several generative UI products were shut down or deprecated in 2026 | Store A2UI and MCP Apps payloads, never library payloads (§10.3.3). Keep each renderer behind an adapter. Run the conformance suite per renderer. The gateway converts between A2UI versions. |
+| **Native renderer and SDK gaps** | CopilotKit has no Swift or Kotlin SDK. AG-UI's Swift SDK targets its pre-1.0 contract. A2UI's Compose renderer supports 0.9.1 only. | The platform owns `ChatKit` and `chat-android`, built on A2UI's SwiftUI and Compose renderers. The gateway serves 0.9.1 to Android. Contribute 1.0 support to the Compose renderer before stage 3. |
+| **Generated UI that is wrong or deceptive** | Generated code can't be reviewed before it runs, and a prompt injection can shape what it shows | Facts only from tools (§10.3.1). High-trust UI stays at tier 1 (§10.3.9). The lint, the render check, and host chrome that names every view's source (§10.3.7, §10.3.8). Tier 4 is off by default, and gated for PHI. |
+| **CopilotKit's experimental and paid parts** | Its A2UI 1.0 engine is experimental and lacks function calls. Threads and its Slack and Teams Channels use paid features. | Use only its stable A2UI renderer and its MCP Apps renderer on the web. Persistence, threads and channels are the platform's own (§4.3). |
 
 ## 16. Build order
 
 | Stage | Ships | Proves |
 |---|---|---|
-| **1. Foundation** | **Platform:** control plane basics; one managed cell (gateway, store, scheduler, managed workers); app-vouched sessions with DPoP. **Surfaces:** `embed` and `@chat/headless`. **Agents:** remote AG-UI agents. **Tooling:** contract v1 with `chat gen`; `chat dev`; the inspector. | The log model, the latency budget (N1), and an `embed` surface that feels native (§10.4) |
+| **1. Foundation** | **Platform:** control plane basics; one managed cell (gateway, store, scheduler, managed workers); app-vouched sessions with DPoP. **Surfaces:** `embed` and `@chat/headless`. **UI:** the catalog's tier 1 components, as one-component A2UI surfaces on the web. **Agents:** remote AG-UI agents. **Tooling:** contract v1 with `chat gen`; `chat dev`; the inspector. | The log model, the latency budget (N1), and an `embed` surface that feels native (§10.4) |
 | **2. Trust** | **Policy:** org and release Cedar policies at every enforcement point. **Credentials:** the Credential Broker (token service, egress module, broker proxy), with deposited grants and jwt-bearer federation. **Sessions:** guest sessions and the upgrade. **Data:** tokenization of declared fields, and the free-text recognizer; per-class keys and crypto-shredding. | A member-facing experience can pass security review |
-| **3. Reach** | **Workers:** team pools (bring your own worker). **Surfaces:** native SDKs with the component catalog; `inline`; React, Angular and Vue bindings. **Engagement:** push notifications through the app webhook. | The same experience on web, iOS and Android, with an agent in a private network |
-| **4. Quality loop** | **Delivery:** releases, previews, canaries. **Quality:** evals, replay gates, the contract registry and contract tests, personas. **Cost:** the model gateway. | Teams ship weekly without regressions |
-| **5. Everywhere** | **Deployment:** the hybrid cell. **Channels:** Teams, Slack and SMS adapters; voice. **People:** the human handoff console. **Credentials:** user connections; on-behalf-of and ID-JAG federation. | Regulated orgs, channels, the contact center |
+| **3. Reach** | **Workers:** team pools (bring your own worker). **Surfaces:** native SDKs on A2UI's SwiftUI and Compose renderers; `inline`; React, Angular and Vue bindings. **UI:** tier 2 fixed-mode UI surfaces on every surface kind that has a renderer. **Engagement:** push notifications through the app webhook. | The same experience on web, iOS and Android, with an agent in a private network |
+| **4. Quality loop** | **Delivery:** releases, previews, canaries. **Quality:** evals, replay gates, the contract registry and contract tests, personas. **Cost:** the model gateway. **UI:** the view host and connector views (tier 3) on the web; UI replay and visual diffs as gates. | Teams ship weekly without regressions |
+| **5. Everywhere** | **Deployment:** the hybrid cell. **Channels:** Teams, Slack and SMS adapters with their UI compilers; voice. **UI:** tier 2 dynamic mode, and generated widgets (tier 4) on the web, both behind release settings. **People:** the human handoff console. **Credentials:** user connections; on-behalf-of and ID-JAG federation. | Regulated orgs, channels, the contact center |
 | **6. Sovereign** | The self-hosted control plane; conformance certification | Air-gapped deployments |
 
 The order puts the two hardest bets first: the log-and-worker model, and the isolated frame. If either fails, the rest of the design should change before anything is built on top of it.

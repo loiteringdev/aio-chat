@@ -33,7 +33,7 @@ A clean-slate design for a conversation platform. It lets any team put an AI ass
 | §0-3 | The bets, personas, requirements, object model |
 | §4-6 | Architecture, the conversation log and sync protocol, runs and workers |
 | §7-9 | Identity, policy (Cedar), data governance and tokenization |
-| §10 | Surfaces: frame, inline, native, channels, voice, generative UI, performance |
+| §10 | Surfaces: frame, inline, native, channels, voice, generative UI across four tiers (survey: [docs/research/generative-ui-landscape.md](docs/research/generative-ui-landscape.md)), performance |
 | §11 | Developer experience: experience as code, typed SDKs, CLI, inspector |
 | §12-13 | Operations; self-hosting as a product |
 | §14-16 | Rejected alternatives, risks, build order |
