@@ -2,7 +2,18 @@
 
 A managed, governed conversation experience that enables application teams to deliver AI assistants inside their existing products, using their existing agents, identities, data, and business systems.
 
-**Status: design proposal and local protocol experiment, 2026-12-21.** No hosted service or installable host SDK yet.
+**Status: local working web prototype, 2026-12-21.** No hosted service or published SDK. Synthetic data only.
+
+[Try the Juniper pharmacy demo](prototype/README.md) — a separate host portal, isolated React frame, CopilotKit Runtime and synthetic AG-UI agent. No API key needed.
+
+```sh
+cd prototype
+npm ci --ignore-scripts
+npm run build
+npm start
+```
+
+Open http://127.0.0.1:4173 and select **Ask Juniper**. See [what crosses each boundary](prototype/README.md#what-crosses-each-boundary) for the governance walkthrough.
 
 ## The first integration
 

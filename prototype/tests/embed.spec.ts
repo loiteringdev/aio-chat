@@ -1,0 +1,119 @@
+import { expect, test, type Page } from '@playwright/test';
+
+async function open(page: Page) {
+  await page.getByRole('button', { name: 'Ask Juniper' }).click();
+  return page.frameLocator('iframe');
+}
+async function send(page: Page, text: string) {
+  const input = page.frameLocator('iframe').getByLabel('Message');
+  await input.fill(text);
+  await input.press('Enter');
+}
+
+for (const width of [1280, 375]) {
+  test(`two turns, replay, keyboard, history and support at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 });
+    const calls: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().endsWith('/run')) calls.push(r.url());
+    });
+    await page.goto('/');
+    await expect(page.locator('iframe')).toHaveCount(0);
+    const chat = await open(page);
+    await chat.getByText('Is my refill ready?').click();
+    await expect(chat.locator('time')).toBeVisible();
+    const checked = await chat.locator('time').getAttribute('datetime');
+    await chat.getByLabel('Message').press('Escape');
+    await expect(page.locator('#launch')).toBeFocused();
+    await open(page);
+    await expect(chat.locator('time')).toHaveAttribute('datetime', checked!);
+    await send(page, 'Where?');
+    await expect(chat.getByText(/For this refill, visit.*photo ID/)).toBeVisible();
+    await chat.getByLabel('New chat').click();
+    await expect(chat.getByText('How can I help?')).toBeVisible();
+    await expect(chat.locator('time')).toHaveCount(0);
+    await chat.getByLabel('Chat history').click();
+    await chat.getByText(/^Chat 1 ·/).click();
+    await expect(chat.locator('main > p, main > section')).toHaveText([
+      /Is my refill ready/,
+      /Your refill is ready/,
+      /Last checked/,
+      /Where/,
+      /For this refill/,
+    ]);
+    expect(calls).toHaveLength(2);
+    expect(await chat.locator('body').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBeTruthy();
+    const support = page.waitForEvent('popup');
+    await chat.getByText('Contact support').click();
+    await expect((await support).getByText(/No transcript was shared/)).toBeVisible();
+  });
+}
+
+test('stop a slow answer without retrying', async ({ page }) => {
+  await page.goto('/');
+  const chat = await open(page);
+  await send(page, '/slow');
+  await expect(chat.locator('.assistant')).toContainText('Your');
+  const stopped = page.waitForResponse((r) => r.url().includes('/stop/'));
+  await chat.getByLabel('Stop response').click();
+  expect((await stopped).ok()).toBeTruthy();
+  await expect(chat.getByRole('status')).toContainText('stopped');
+  await expect(chat.locator('time')).toHaveCount(0);
+  await page.locator('#close').click();
+  await open(page);
+  await expect(chat.getByRole('status')).toContainText(/stopped|interrupted/);
+});
+
+test('closing during delivery reattaches instead of resubmitting', async ({ page }) => {
+  let runs = 0;
+  page.on('request', (r) => {
+    if (r.url().endsWith('/run')) runs++;
+  });
+  await page.goto('/');
+  const chat = await open(page);
+  await send(page, '/slow');
+  await expect(chat.locator('.assistant')).toContainText('Your');
+  await page.locator('#close').click();
+  await open(page);
+  await expect(chat.locator('time')).toBeVisible();
+  expect(runs).toBe(1);
+});
+
+test('governance excludes a disallowed card from live delivery and replay', async ({ page }) => {
+  await page.goto('/');
+  const chat = await open(page);
+  const run = page.waitForResponse((r) => r.url().endsWith('/run'));
+  await send(page, '/blocked');
+  const stream = await (await run).text();
+  expect(stream).not.toMatch(/private fixture detail|ACTIVITY_SNAPSHOT/);
+  expect(stream).toContain('RUN_ERROR');
+  await expect(chat.getByRole('status')).toContainText('interrupted');
+  await page.locator('#close').click();
+  const replay = page.waitForResponse((r) => r.url().endsWith('/connect'));
+  await open(page);
+  const events = await (await replay).text();
+  expect(events).toContain('/blocked');
+  expect(events).not.toMatch(/private fixture detail|ACTIVITY_SNAPSHOT/);
+  await expect(chat.getByRole('status')).toContainText('interrupted');
+});
+
+test('an upstream error stays generic and does not disable the support path', async ({ page }) => {
+  await page.goto('/');
+  const chat = await open(page);
+  const run = page.waitForResponse((r) => r.url().endsWith('/run'));
+  await send(page, '/error');
+  const events = await (await run).text();
+  expect(events).not.toContain('private fixture detail');
+  await expect(chat.getByRole('status')).toContainText('interrupted');
+  await expect(chat.getByText('Contact support')).toBeVisible();
+});
+
+test('the portal still offers support when the embed cannot start', async ({ page }) => {
+  await page.route('**/chat/session', (r) => r.fulfill({ status: 503 }));
+  await page.goto('/');
+  await open(page);
+  await expect(page.locator('#assistant')).toContainText('Chat unavailable');
+  await page.locator('#close').click();
+  await page.getByRole('link', { name: 'Contact support' }).click();
+  await expect(page.getByText(/No transcript was shared/)).toBeVisible();
+});

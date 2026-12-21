@@ -1,0 +1,12 @@
+{
+  "app": "member-web",
+  "experience": "refill-status",
+  "environment": "sandbox",
+  "placement": "refill-sandbox",
+  "origin": "http://127.0.0.1:4173",
+  "agent": "pharmacy-status-v1",
+  "activities": ["aio.status.v1"],
+  "title": "Juniper assistant",
+  "supportUrl": "http://127.0.0.1:4173/support",
+  "owner": "member-experience"
+}

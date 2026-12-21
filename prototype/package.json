@@ -1,0 +1,32 @@
+{
+  "name": "aio-chat-pilot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build web",
+    "start": "tsx server/index.ts",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "@ag-ui/client": "1.0.5",
+    "@ag-ui/core": "1.0.5",
+    "@copilotkit/react-core": "1.93.1",
+    "@copilotkit/runtime": "1.93.1",
+    "@hono/node-server": "2.1.13",
+    "hono": "4.13.27",
+    "lucide-react": "0.525.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "rxjs": "7.8.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vite": "8.4.5"
+  }
+}

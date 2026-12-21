@@ -1,0 +1,140 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #173d37;
+  font:
+    16px/1.55 system-ui,
+    sans-serif;
+}
+#root {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+header,
+form,
+.status strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+header {
+  padding: 10px 14px 10px 22px;
+  border-bottom: 1px solid #e0ebe6;
+}
+header strong,
+input {
+  flex: 1;
+  min-width: 0;
+}
+button {
+  display: grid;
+  place-items: center;
+  min-height: 42px;
+  min-width: 42px;
+  font: inherit;
+  cursor: pointer;
+  border: none;
+  border-radius: 50%;
+  background: white;
+  color: #0b574a;
+}
+button:hover {
+  background: #e3f3ec;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+main {
+  flex: 1;
+  overflow: auto;
+  padding: 12px 22px;
+  overflow-wrap: anywhere;
+}
+.start {
+  margin: clamp(10px, 8vh, 80px) 0 20px;
+}
+h1,
+h2 {
+  font:
+    normal 32px/1.15 Georgia,
+    serif;
+  letter-spacing: -0.035em;
+  margin: 12px 0;
+}
+.start p {
+  color: #49625c;
+  margin-bottom: 22px;
+}
+.choice {
+  display: block;
+  text-align: left;
+  border-radius: 16px;
+  margin: 10px 0;
+  padding: 11px 16px;
+  border: 1px solid #9cbbb3;
+  font-weight: 500;
+}
+.user {
+  margin-left: auto;
+  width: fit-content;
+  max-width: 85%;
+  padding: 10px 16px;
+  background: #135c4f;
+  color: white;
+  border-radius: 18px 18px 3px 18px;
+}
+.status {
+  padding: 18px;
+  background: #e7f5ec;
+  border: 1px solid #c9e6d3;
+  border-radius: 16px;
+  margin-bottom: 16px;
+  font-size: 14px;
+}
+.status strong {
+  font-size: 17px;
+  color: #156044;
+}
+.status p {
+  margin: 8px 0 0;
+}
+[role='status'],
+footer {
+  color: #526a65;
+  font-size: 14px;
+}
+form {
+  border: 1px solid #8ca9a1;
+  margin: 12px 18px 0;
+  padding: 6px 6px 6px 16px;
+  border-radius: 28px;
+}
+input {
+  font: inherit;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+form button,
+form button:hover {
+  background: #0b574a;
+  color: white;
+}
+footer {
+  text-align: center;
+  padding: 12px;
+}
+a {
+  color: #0b574a;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

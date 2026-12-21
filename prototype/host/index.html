@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>My pharmacy · Juniper</title>
+    <link rel="stylesheet" href="/member.css" />
+    <script type="module" src="/member.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <strong><span class="mark">✳</span> Juniper</strong>
+        <div>Alex Morgan <button id="logout">Sign out</button></div>
+      </div>
+    </header>
+    <main>
+      <p class="label">Member portal &nbsp; / &nbsp; Pharmacy</p>
+      <h1>My pharmacy</h1>
+      <section class="hero">
+        <div>
+          <p class="label">Refill #0184</p>
+          <h2>Planning a pickup?</h2>
+          <p>Check if your refill is ready or find out where to pick it up.</p>
+          <button id="launch">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              aria-hidden="true"
+            >
+              <path d="M3 18V7Q3 4 6 4H18Q21 4 21 7V14Q21 17 18 17H9L3 21Z" />
+              <path d="M7 9H17M7 12H13" />
+            </svg>
+            Ask Juniper
+          </button>
+        </div>
+        <svg class="drawing" viewBox="0 0 280 220" aria-hidden="true">
+          <circle cx="135" cy="111" r="102" fill="#c4dfc8" />
+          <g transform="rotate(14 140 110)">
+            <rect x="91" y="45" rx="18" width="109" height="145" fill="#167269" />
+            <path d="M92 86h107v72H92z" fill="#fffef6" />
+            <rect x="85" y="30" rx="8" width="121" height="32" fill="#163e39" />
+            <path d="M145 103v38M126 122h38" stroke="#167269" stroke-width="12" />
+          </g>
+          <path
+            d="M210 30q2 20 20 22-18 0-20 21-1-20-19-21 18-2 19-22M51 87q1 15 15 16-14 2-15 16-2-14-15-16 14-1 15-16"
+            fill="#167269"
+          />
+        </svg>
+      </section>
+      <section class="help">
+        <div>
+          <h2>Prefer to talk to someone?</h2>
+          <p>Get help directly from your pharmacy team.</p>
+        </div>
+        <a href="/support">Contact support ↗</a>
+      </section>
+      <small>Sandbox · Synthetic member and pharmacy data only. Don't enter personal information.</small>
+    </main>
+    <dialog aria-label="Juniper assistant">
+      <div class="top">
+        <span>Juniper &nbsp; / &nbsp; Pharmacy</span><button id="close" aria-label="Close chat">×</button>
+      </div>
+      <div id="assistant"></div>
+    </dialog>
+  </body>
+</html>
