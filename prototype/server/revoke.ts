@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { Access, database } from './access';
-import { experiences } from './experience';
+import { experiences, waypoint } from './experience';
 import { readLocal } from './local';
 
 const [, , placement, thread] = process.argv;
-const spec = experiences.find((s) => s.placement === placement);
+const spec = [...experiences, waypoint].find((s) => s.placement === placement);
 if (!spec || !z.uuid().safeParse(thread).success) {
   throw new Error('Usage: npm run revoke:intelligence -- <placement> <thread UUID>');
 }

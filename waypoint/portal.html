@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Waypoint · IT services</title>
+    <link rel="stylesheet" href="/portal.css" />
+    <script type="module" src="/portal.js"></script>
+  </head>
+  <body>
+    <header>
+      <b>◈ &nbsp; Waypoint</b>
+      <div><span id="member"></span> <button id="logout" hidden>Sign out</button></div>
+    </header>
+    <main>
+      <p class="label">Workplace &nbsp; / &nbsp; IT services</p>
+      <h1>Your workspace</h1>
+      <section>
+        <div>
+          <p class="label">Equipment desk</p>
+          <h2>What’s assigned to me?</h2>
+          <p>Review your devices and check their warranty dates.</p>
+          <a class="primary" href="/login" id="signin">Sign in to Waypoint →</a
+          ><button class="primary" id="launch" hidden>Ask Waypoint IT</button>
+        </div>
+        <span aria-hidden="true" class="art">◈</span>
+      </section>
+      <p role="status"></p>
+      <p>
+        <a href="/support">Contact IT support ↗</a> &nbsp;
+        <a href="http://localhost:4181/exposure.json" target="_blank" rel="noreferrer">Data exposure ↗</a>
+      </p>
+      <small>Local sandbox · Synthetic employees and equipment only. Don’t enter personal information.</small>
+    </main>
+    <dialog aria-label="Waypoint IT assistant">
+      <header>Equipment desk<button id="close" aria-label="Close chat">×</button></header>
+      <div id="chat"></div>
+    </dialog>
+  </body>
+</html>

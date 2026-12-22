@@ -10,5 +10,5 @@
     "resolveJsonModule": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["server", "web", "tests", "assurance", "playwright*.ts"]
+  "include": ["server", "web", "tests", "assurance", "integration", "playwright*.ts"]
 }

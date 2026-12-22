@@ -1,7 +1,7 @@
 import type { Access, Owner } from './access';
 import type { LocalConfig } from './local';
 import type { Experience } from './experience';
-import { HttpAgent } from '@ag-ui/client';
+import { HttpAgent, type HttpAgentFetchFn } from '@ag-ui/client';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { envelope, govern, question } from './profile';
@@ -25,8 +25,15 @@ export function authorizedRuntime(access: Access, ...config: Parameters<typeof r
   });
   return routes.route('/', runtimeRoutes(...config));
 }
-export function runtimeRoutes(url: string, secret: string, placement: Experience, local?: LocalConfig) {
-  const agent = new HttpAgent({ url, headers: { Authorization: `Bearer ${secret}` } });
+export function runtimeRoutes(
+  url: string,
+  secret: string,
+  placement: Experience,
+  local?: LocalConfig,
+  transport?: HttpAgentFetchFn,
+) {
+  if (placement.app === 'waypoint-web' && !transport) throw new Error('Missing delegated transport');
+  const agent = new HttpAgent({ url, fetch: transport, headers: { Authorization: `Bearer ${secret}` } });
   agent.use(govern(placement));
   const common = {
     agents: { default: agent },

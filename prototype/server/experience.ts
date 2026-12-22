@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import pharmacy from '../experience.json' with { type: 'json' };
+import devices from '../waypoint.json' with { type: 'json' };
 import orders from '../orders.json' with { type: 'json' };
 
 // Registration is trusted deployment configuration; a spec cannot choose arbitrary origins,
@@ -41,6 +42,19 @@ export const spec = z
       agent: z.literal('shipping-v1'),
       activities: z.tuple([z.literal('aio.delivery.v1')]),
     }),
+    z.strictObject({
+      ...common,
+      app: z.literal('waypoint-web'),
+      origin: z.literal('http://waypoint.localhost:4180'),
+      placement: z.literal('devices-sandbox'),
+      agent: z.literal('it-devices-v1'),
+      activities: z.tuple([z.literal('device.inventory.v1')]),
+      exposure: z.strictObject({
+        agentContext: z.literal('question-only'),
+        model: z.enum(['none', 'local-intent']),
+        history: z.literal('text-and-approved-activities'),
+      }),
+    }),
   ])
   .refine((s) => s.supportUrl === `${s.origin}/support`, 'Unregistered support destination')
   .refine(
@@ -48,13 +62,21 @@ export const spec = z
     'No history grant for shipping',
   );
 export type Experience = z.infer<typeof spec>;
-export const refill = spec.parse(pharmacy);
-export const delivery = spec.parse(orders);
+function fixtureSpec(data: unknown) {
+  const parsed = spec.parse(data);
+  if (parsed.app === 'waypoint-web') throw new Error('Not an internal fixture');
+  return parsed;
+}
+export const refill = fixtureSpec(pharmacy);
+export const delivery = fixtureSpec(orders);
+export const waypoint = spec.parse(devices);
+if (waypoint.app !== 'waypoint-web') throw new Error('Expected external registration');
 export const experiences = [refill, delivery];
 export type HistoryMode = 'memory' | 'local-intelligence';
 
 // This is an owner-facing projection of enforced sandbox settings, not an audit log.
 export function exposureManifest(s: Experience, mode: HistoryMode) {
+  const delegated = s.app === 'waypoint-web';
   return {
     version: 1,
     app: s.app,
@@ -62,7 +84,11 @@ export function exposureManifest(s: Experience, mode: HistoryMode) {
     experience: s.experience,
     environment: s.environment,
     owner: s.owner,
-    host: { origin: s.origin, receives: ['bootstrap-code', 'panel-lifecycle'], transcriptCallback: false },
+    host: {
+      origin: s.origin,
+      receives: ['bootstrap-code', 'panel-lifecycle', ...(delegated ? ['server-session-reference'] : [])],
+      transcriptCallback: false,
+    },
     access: {
       store: mode === 'memory' ? 'process-memory' : 'local-sqlite',
       metadata: [
@@ -91,10 +117,20 @@ export function exposureManifest(s: Experience, mode: HistoryMode) {
         'request-id',
         'service-credential',
         'user-question',
+        ...(delegated ? ['signed-inventory-assertion'] : []),
         ...(s.exposure.agentContext === 'prior-text' ? ['prior-user-and-assistant-text'] : []),
       ],
       receivesActivities: false,
-      receivesHostIdentity: false,
+      receivesHostIdentity: delegated,
+      ...(delegated
+        ? {
+            businessAPI: {
+              scope: 'devices:read:self',
+              receives: ['agent-credential', 'signed-inventory-assertion'],
+            },
+            modelInputs: s.exposure.model === 'none' ? [] : ['current-question'],
+          }
+        : {}),
       model: s.exposure.model,
     },
     history: {

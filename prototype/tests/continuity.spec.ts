@@ -157,3 +157,25 @@ test('shared grants survive a cold restart; two Runtime processes observe logout
     db.close();
   }
 });
+
+test('external host lifetime caps all frames and the reference cannot switch principals', () => {
+  const db = new DatabaseSync(':memory:');
+  const access = new Access(db, refill);
+  const expires = Date.now() + 45_000;
+  expect(() => access.bootstrap('external', Date.now() - 10)).toThrow();
+  const first = access.bootstrap('external', expires);
+  const token = access.exchange(first.code)!;
+  expect(token.expires).toBe(expires);
+  expect(() => access.bootstrap('different', expires, first.reference)).toThrow();
+  const shorter = expires - 10_000;
+  const shortened = access.bootstrap('external', shorter, first.reference);
+  expect(access.exchange(shortened.code)!.expires).toBe(shorter);
+  const second = access.bootstrap('external', expires, first.reference);
+  expect(db.prepare('SELECT max(expires) AS latest FROM credentials').get()!.latest).toBe(shorter);
+  expect(second.reference).toBe(first.reference);
+  expect(access.session(token.token)).toBeTruthy();
+  access.logout(second.reference);
+  expect(access.exchange(second.code)).toBeUndefined();
+  expect(access.session(token.token)).toBeUndefined();
+  db.close();
+});

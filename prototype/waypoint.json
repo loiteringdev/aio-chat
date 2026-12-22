@@ -1,0 +1,19 @@
+{
+  "app": "waypoint-web",
+  "experience": "employee-devices",
+  "environment": "sandbox",
+  "placement": "devices-sandbox",
+  "origin": "http://waypoint.localhost:4180",
+  "agent": "it-devices-v1",
+  "activities": ["device.inventory.v1"],
+  "title": "Waypoint IT",
+  "supportUrl": "http://waypoint.localhost:4180/support",
+  "owner": "workplace-technology",
+  "exposure": { "agentContext": "question-only", "model": "none", "history": "text-and-approved-activities" },
+  "presentation": {
+    "theme": "indigo",
+    "intro": "I can check your assigned equipment and warranties.",
+    "prompts": ["Show my assigned devices", "When does my warranty expire?"],
+    "placeholder": "Ask about your devices…"
+  }
+}

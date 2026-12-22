@@ -1,3 +1,4 @@
+import { inventory } from '../inventory';
 import { createRoot } from 'react-dom/client';
 import { useEffect, useRef, useState } from 'react';
 import { CopilotKitContext, CopilotKitCoreReact, EMPTY_SET } from '@copilotkit/react-core/v2/context';
@@ -5,7 +6,12 @@ import { useAgent } from '@copilotkit/react-core/v2/headless';
 import { ArrowUp, CheckCircle2, History, Plus, Sparkles, Square } from 'lucide-react';
 import './style.css';
 
-const host = location.port === '4177' ? 'http://store.localhost:4176' : 'http://127.0.0.1:4173';
+const host =
+  location.port === '4181'
+    ? 'http://waypoint.localhost:4180'
+    : location.port === '4177'
+      ? 'http://store.localhost:4176'
+      : 'http://127.0.0.1:4173';
 const root = createRoot(document.querySelector('#root')!);
 type Session = {
   mode: 'memory' | 'local-intelligence';
@@ -289,6 +295,25 @@ function Conversation({
               </p>
             );
           if (m.role !== 'activity' || !session.activities.includes(m.activityType)) return null;
+          if (m.activityType === 'device.inventory.v1') {
+            const parsed = inventory.safeParse(m.content);
+            if (!parsed.success) return <p key={m.id}>Inventory unavailable.</p>;
+            return (
+              <section className="status" key={m.id}>
+                <strong>Assigned equipment</strong>
+                {parsed.data.devices.map((device) => (
+                  <p key={device.asset}>
+                    <b>{device.name}</b> · {device.asset}
+                    <br />
+                    Warranty ends {device.warranty}
+                  </p>
+                ))}
+                <p>
+                  <time dateTime={parsed.data.asOf}>Last checked {date(parsed.data.asOf)}</time>
+                </p>
+              </section>
+            );
+          }
           if (m.activityType === 'aio.delivery.v1' && m.content.status === 'in-transit') {
             const asOf = String(m.content.asOf);
             const days = Number(m.content.etaDays);

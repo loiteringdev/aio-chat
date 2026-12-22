@@ -17,6 +17,10 @@ Open http://127.0.0.1:4173 for **Ask Juniper** or http://store.localhost:4176 fo
 
 **Optional:** [Evaluate Intelligence locally](prototype/INTELLIGENCE.md) using the CopilotKit CLI (Docker Desktop or explicit Podman selection). Both experiences passed synthetic recording, replay and WebSocket tests on Podman. [Try account continuity](prototype/README.md#return-to-a-conversation) across logins and Runtime restarts: SQLite stores access metadata, Intelligence stores the conversation. See [results and remaining limits](prototype/INTELLIGENCE.md#local-results).
 
+**Provider decision:** [Milestone 4](prototype/assurance/README.md) supports a constrained synthetic pilot. An already joined stream continued after grant revocation; no immediate-revocation guarantee.
+
+**Independent application:** [Run Waypoint](waypoint/README.md) — a separate FastAPI host, OIDC sandbox, Python AG-UI agent and authorized inventory API. Optional local Qwen inference and local Intelligence. No real employee data.
+
 ## The first integration
 
 An application team registers an existing read-only AG-UI agent, adds a server route that vouches for its signed-in user, and mounts a themed web embed. The user can ask a question, reopen the conversation, see when the answer was last checked and reach the application's existing support channel.

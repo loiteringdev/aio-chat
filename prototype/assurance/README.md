@@ -22,3 +22,5 @@ Three fresh browser contexts per mode, one machine, serial except for the overla
 |---|---:|---:|---:|---:|---:|---:|
 | Memory |137|1|1|199|85|85|
 | Local Intelligence |185|1|6|297|134|140|
+
+A second full run with the Waypoint services resident also observed 48 additional characters and the card after revocation, and the same partial event sequence 10 seconds after Runtime exit. Repeat medians (open / exchange / create / first text / replay 1 / replay 3, ms): memory **135 / 1 / 1 / 197 / 81 / 82**, Intelligence **192 / 2 / 4 / 194 / 134 / 134**. First-text variance alone makes a fixed provider penalty inappropriate. These runs did not measure throughput or sustained concurrency.

@@ -105,6 +105,17 @@ export class Access {
       throw error;
     }
   }
+  // A delegated identity comes from the active grant, never from message text or forwardedProps.
+  activeSubject(thread: string) {
+    const row = this.db
+      .prepare(
+        `SELECT subject FROM grants JOIN subjects USING(owner)
+      WHERE scope=? AND thread=? AND status='active'`,
+      )
+      .get(this.scope, thread);
+    if (!row) throw new Error('No active subject');
+    return String(row.subject);
+  }
   // Local operator action only, never mounted on the browser API. One grant per thread.
   revoke(thread: string) {
     return (
@@ -131,24 +142,54 @@ export class Access {
   // Server-side integration point. Only accept an opaque, non-reassigned subject
   // from a verified host session. Never take it from the bootstrap request.
   signInSubject(previous: string, subject: string) {
+    return this.transaction(() => this.createLogin(previous, this.resolve(subject)));
+  }
+  private resolve(subject: string) {
     if (!subject.trim()) throw new Error('Missing host subject');
-    return this.transaction(() => {
-      this.db
-        .prepare(
-          `INSERT INTO subjects(owner,scope,subject) VALUES(?,?,?)
+    this.db
+      .prepare(
+        `INSERT INTO subjects(owner,scope,subject) VALUES(?,?,?)
         ON CONFLICT(scope,subject) DO NOTHING`,
-        )
-        .run(id(), this.scope, subject);
-      const row = this.db
-        .prepare('SELECT owner FROM subjects WHERE scope=? AND subject=?')
-        .get(this.scope, subject)!;
-      return this.createLogin(previous, String(row.owner));
+      )
+      .run(id(), this.scope, subject);
+    return String(
+      this.db.prepare('SELECT owner FROM subjects WHERE scope=? AND subject=?').get(this.scope, subject)!
+        .owner,
+    );
+  }
+  // External login references stay with the host; all frames from that login
+  // share its absolute expiry and can be revoked together across tabs.
+  bootstrap(subject: string, expires: number, previous?: string) {
+    return this.transaction(() => {
+      const until = Math.min(expires, Date.now() + 3600_000);
+      if (until <= Date.now()) throw new Error('Expired host login');
+      let reference = previous;
+      if (reference) {
+        const row = this.db
+          .prepare(
+            `SELECT subject FROM logins JOIN subjects USING(owner)
+          WHERE cookie=? AND scope=? AND expires>?`,
+          )
+          .get(digest(reference), this.scope, Date.now());
+        if (row && row.subject !== subject) throw new Error('Login mismatch');
+        if (!row) reference = undefined;
+      }
+      if (!reference) reference = this.createLogin('', this.resolve(subject), until);
+      else {
+        // A host can shorten a login, never extend existing bearers by reminting a code.
+        const cookie = digest(reference);
+        this.db.prepare('UPDATE logins SET expires=min(expires,?) WHERE cookie=?').run(until, cookie);
+        this.db.prepare('UPDATE credentials SET expires=min(expires,?) WHERE cookie=?').run(until, cookie);
+      }
+      const code = this.mint(reference);
+      if (!code) throw new Error('Cannot issue code');
+      return { reference, code };
     });
   }
-  private createLogin(previous: string, owner: string) {
+  private createLogin(previous: string, owner: string, expires = Date.now() + 8 * 3600_000) {
     this.logout(previous);
     const cookie = id();
-    this.db.prepare('INSERT INTO logins VALUES(?,?,?)').run(digest(cookie), owner, Date.now() + 8 * 3600_000);
+    this.db.prepare('INSERT INTO logins VALUES(?,?,?)').run(digest(cookie), owner, expires);
     return cookie;
   }
   // Synthetic host only. First visit supplies a new subject; returning visitors

@@ -1,3 +1,4 @@
+import { inventory } from '../inventory';
 import type { MiddlewareFunction } from '@ag-ui/client';
 import { EventType, type BaseEvent } from '@ag-ui/core';
 import { catchError, concatWith, defer, map, of, timeout } from 'rxjs';
@@ -73,7 +74,11 @@ export function govern(placement: Experience): MiddlewareFunction {
           check(phase === 'card' && !used.has(id) && e.activityType === placement.activities[0]);
           phase = 'finish';
           const activityType = placement.activities[0];
-          const schema = activityType === 'aio.status.v1' ? status : delivery;
+          const schema = {
+            'aio.status.v1': status,
+            'aio.delivery.v1': delivery,
+            'device.inventory.v1': inventory,
+          }[activityType];
           return { type, messageId: id, activityType, content: schema.parse(e.content) };
         }
         case EventType.RUN_FINISHED:
