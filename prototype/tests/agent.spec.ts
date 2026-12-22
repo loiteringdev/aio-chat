@@ -2,7 +2,9 @@ import { test, expect } from '@playwright/test';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { once } from 'node:events';
-import { runtimeRoutes, type Owner } from '../server/runtime';
+import { runtimeRoutes } from '../server/runtime';
+import type { Owner } from '../server/access';
+import { account } from './account';
 import { refill, delivery, exposureManifest } from '../server/experience';
 import { readLocal } from '../server/local';
 import { fixture } from '../server/fixture';
@@ -25,7 +27,7 @@ for (const spec of [refill, delivery])
       const address = server.address();
       if (!address || typeof address === 'string') throw new Error('No port');
       const local = test.info().project.name === 'local-intelligence' ? readLocal() : undefined;
-      const owner: Owner = { id: crypto.randomUUID(), threads: new Map() };
+      const owner = account(spec);
       const url = `http://127.0.0.1:${address.port}/agent`;
       function instance(account: Owner) {
         const app = new Hono<{ Variables: { owner: Owner } }>();
@@ -99,11 +101,10 @@ for (const spec of [refill, delivery])
       if (inspector) {
         // Simulate another Runtime with only the same opaque identity. The provider
         // has recorded this thread, but discovery still requires a local grant.
-        const account: Owner = { id: owner.id, threads: new Map() };
-        next = instance(account);
+        next = instance({ id: owner.id, threads: account(spec).threads });
         const list = async () => (await next.request('/api/chats')).json();
         expect(await list()).toEqual([]);
-        account.threads.set(threadId, owner.threads.get(threadId)!);
+        next = instance(owner);
         expect(await list()).toEqual([{ threadId, updated: expect.any(Number) }]);
       }
       await send(next);
@@ -130,7 +131,8 @@ for (const spec of [refill, delivery])
         await send(next, '/blocked');
         // Only delete the disposable thread this test just created. No bulk cleanup.
         console.info('Verifying deletion: expect two SDK 404 responses for this test thread.');
-        await inspector.deleteThread({ ...scope, agentId: 'default' });
+        expect((await next.request(`/api/chats/${threadId}`, { method: 'DELETE' })).status).toBe(204);
+        expect(owner.threads.list()).toEqual([]);
         expect(await (await app.request('/api/chats')).json()).toEqual([]);
         await expect(inspector.getThreadMessages(scope)).rejects.toMatchObject({ status: 404 });
         await expect(inspector.getThreadEvents(scope)).rejects.toMatchObject({ status: 404 });

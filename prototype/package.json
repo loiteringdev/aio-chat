@@ -6,6 +6,7 @@
     "build": "tsc --noEmit && vite build web",
     "start": "tsx server/index.ts",
     "start:intelligence": "tsx server/index.ts --intelligence",
+    "revoke:intelligence": "tsx server/revoke.ts",
     "test:intelligence": "playwright test --config playwright.intelligence.ts",
     "test": "playwright test"
   },

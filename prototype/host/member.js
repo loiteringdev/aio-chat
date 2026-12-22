@@ -35,6 +35,9 @@ function signedOut() {
   launch.disabled = true;
   chat?.destroy();
   panel.close();
+  document.querySelector('#issued').textContent = '';
+  document.querySelector('#login').reset();
+  document.querySelector('#make-key').disabled = true;
   signOut.replaceWith('Signed out · reload for a new demo account');
 }
 account?.addEventListener('message', ({ data }) => {
@@ -47,3 +50,44 @@ signOut.onclick = async () => {
     account?.postMessage('signed-out');
   }
 };
+
+// Demo sign-in lives entirely on the host. Do not pass these keys to mount().
+const notice = document.querySelector('#notice');
+const issued = document.querySelector('#issued');
+document.querySelector('#make-key').onclick = async () => {
+  issued.textContent = notice.textContent = '';
+  try {
+    const response = await fetch('/demo/key', { method: 'POST' });
+    if (!response.ok) throw new Error();
+    issued.textContent = (await response.json()).key;
+  } catch {
+    notice.textContent = 'Could not issue a key. Reload and try again.';
+  }
+};
+document.querySelector('#login').onsubmit = async (event) => {
+  event.preventDefault();
+  const input = document.querySelector('#login input');
+  const key = input.value.trim();
+  input.value = '';
+  try {
+    const response = await fetch('/demo/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key }),
+    });
+    if (!response.ok) throw new Error();
+    signedOut();
+    account?.postMessage('signed-out');
+    location.reload();
+  } catch {
+    notice.textContent = 'Could not switch accounts. Check your key and portal.';
+  }
+};
+
+// A frozen tab can miss the account broadcast. Don't restore an old frame from history.
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) {
+    signedOut();
+    location.reload();
+  }
+});

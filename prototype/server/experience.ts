@@ -63,6 +63,20 @@ export function exposureManifest(s: Experience, mode: HistoryMode) {
     environment: s.environment,
     owner: s.owner,
     host: { origin: s.origin, receives: ['bootstrap-code', 'panel-lifecycle'], transcriptCallback: false },
+    access: {
+      store: mode === 'memory' ? 'process-memory' : 'local-sqlite',
+      metadata: [
+        'scoped-owner',
+        'opaque-host-subject',
+        'credential-digests',
+        'expiry',
+        'thread-grant',
+        'status',
+        'last-update',
+      ],
+      transcript: false,
+      deletion: mode === 'memory' ? 'not-supported' : 'block-then-provider-delete',
+    },
     service: {
       receives: ['session-bearer', 'browser-message-list', 'raw-agent-response'],
       acceptedInput: 'one-user-question',

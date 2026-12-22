@@ -5,3 +5,5 @@ playwright-report/
 .env
 .env.*
 .copilotkit/
+
+.data/

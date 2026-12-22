@@ -55,6 +55,14 @@ test('server scopes all thread routes to the account, not knowledge of a UUID', 
       state: {},
       forwardedProps: {},
     };
+    if (test.info().project.name === 'local-intelligence') {
+      expect((await other.delete(`${frame}/api/chats/${threadId}`, { headers: b })).status()).toBe(404);
+      expect(
+        (
+          await request.delete(`${frame}/api/chats/${threadId}`, { headers: { ...a, Origin: host } })
+        ).status(),
+      ).toBe(403);
+    }
     const endpoint = `${frame}/api/agent/default`;
     for (const action of ['run', 'connect', `stop/${threadId}`]) {
       const r = await other.post(`${endpoint}/${action}`, { headers: b, data: base });
@@ -84,6 +92,28 @@ test('server scopes all thread routes to the account, not knowledge of a UUID', 
     const renewed = await access(request);
     const replay = await request.post(`${endpoint}/connect`, { headers: renewed, data: base });
     expect(await replay.text()).toContain(live ? 'joinToken' : 'Willow Lane');
+  } finally {
+    await other.dispose();
+  }
+});
+
+test('switch invalidates old bearer and unredeemed code; wrong key cannot switch', async ({
+  request,
+  playwright,
+}) => {
+  const other = await playwright.request.newContext();
+  try {
+    const headers = await access(request);
+    const pending = await mint(request);
+    await other.get(host);
+    const origin = { Origin: host };
+    const { key } = await (await other.post(host + '/demo/key', { headers: origin })).json();
+    const login = (key: string) => request.post(host + '/demo/login', { headers: origin, data: { key } });
+    expect((await login(crypto.randomUUID())).status()).toBe(401);
+    expect((await request.get(frame + '/api/info', { headers })).status()).toBe(200);
+    expect((await login(key)).status()).toBe(204);
+    expect((await request.get(frame + '/api/info', { headers })).status()).toBe(401);
+    expect((await redeem(request, pending)).status()).toBe(401);
   } finally {
     await other.dispose();
   }

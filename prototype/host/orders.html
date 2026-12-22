@@ -11,7 +11,7 @@
     <header>
       <div class="bar">
         <strong><span class="mark">◈</span> Parcel</strong>
-        <div>Alex Morgan <button id="logout">Sign out</button></div>
+        <div>Demo member <button id="logout">Sign out</button></div>
       </div>
     </header>
     <main>
@@ -54,6 +54,20 @@
         </div>
         <a href="/support">Contact support ↗</a>
       </section>
+      <details id="account">
+        <summary>Demo account</summary>
+        <p>
+          Save a key before signing out to return here or use another browser. Anyone with it can access your
+          demo chats. Generating a new key replaces the previous one.
+        </p>
+        <button id="make-key">Generate sign-in key</button>
+        <output id="issued"></output>
+        <form id="login" autocomplete="off">
+          <label>Sign-in key <input required type="password" maxlength="36" /></label>
+          <button>Switch account</button>
+        </form>
+        <p id="notice" role="status"></p>
+      </details>
       <small
         >Sandbox · Synthetic order data only. Don't enter personal information.
         <a href="/exposure.json" target="_blank" rel="noreferrer">Data exposure ↗</a></small

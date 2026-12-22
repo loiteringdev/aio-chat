@@ -158,3 +158,16 @@ a {
   font-family: system-ui;
   font-weight: 650;
 }
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.history-row .choice {
+  flex: 1;
+}
+.remove {
+  border-radius: 10px;
+  font-size: 14px;
+  text-decoration: underline;
+}

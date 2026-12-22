@@ -15,7 +15,7 @@ npm start
 
 Open http://127.0.0.1:4173 for **Ask Juniper** or http://store.localhost:4176 for **Ask Parcel** in Chromium. Compare **Data exposure** on each page. See [what crosses each boundary](prototype/README.md#what-crosses-each-boundary) for the governance walkthrough.
 
-**Optional:** [Evaluate Intelligence locally](prototype/INTELLIGENCE.md) using the CopilotKit CLI (Docker Desktop or explicit Podman selection). Both experiences passed synthetic recording, replay and WebSocket tests on Podman. See [results and remaining limits](prototype/INTELLIGENCE.md#local-results).
+**Optional:** [Evaluate Intelligence locally](prototype/INTELLIGENCE.md) using the CopilotKit CLI (Docker Desktop or explicit Podman selection). Both experiences passed synthetic recording, replay and WebSocket tests on Podman. [Try account continuity](prototype/README.md#return-to-a-conversation) across logins and Runtime restarts: SQLite stores access metadata, Intelligence stores the conversation. See [results and remaining limits](prototype/INTELLIGENCE.md#local-results).
 
 ## The first integration
 

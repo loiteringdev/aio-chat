@@ -137,7 +137,10 @@ test('the portal still offers support when the embed cannot start', async ({ pag
   await expect(page.getByText(/No transcript was shared/)).toBeVisible();
 });
 
-test('sign-out in a second host tab tears down an active chat and its transport', async ({ page, context }) => {
+test('sign-out in a second host tab tears down an active chat and its transport', async ({
+  page,
+  context,
+}) => {
   await page.goto('/');
   const other = await context.newPage();
   await other.goto('/');
@@ -154,4 +157,73 @@ test('sign-out in a second host tab tears down an active chat and its transport'
   await expect(page.locator('iframe')).toHaveCount(0, { timeout: 2500 });
   await expect(page.locator('#launch')).toBeDisabled();
   if (stream) await expect.poll(() => stream.isClosed(), { timeout: 2500 }).toBe(true);
+});
+
+test('independent browser login, account switch, logout and return with original card', async ({
+  page,
+  browser,
+}) => {
+  const other = await browser.newPage();
+  async function signIn(target: Page, key: string) {
+    const details = target.locator('#account');
+    if ((await details.getAttribute('open')) === null) await details.locator('summary').click();
+    await details.getByLabel('Sign-in key').fill(key);
+    await Promise.all([target.waitForEvent('load'), details.getByText('Switch account').click()]);
+  }
+  try {
+    await page.goto('/');
+    await page.locator('summary').click();
+    await page.getByText('Generate sign-in key').click();
+    await expect(page.locator('output')).toHaveText(/.+/);
+    const key = await page.locator('output').innerText();
+    const chat = await open(page);
+    await send(page, 'Refill ready?');
+    await expect(chat.locator('time')).toBeVisible();
+    const stamp = await chat.locator('time').getAttribute('datetime');
+    await page.reload();
+    await open(page);
+    await expect(chat.locator('time')).toHaveAttribute('datetime', stamp!);
+    await page.locator('#close').click();
+    await other.goto('/');
+    const second = await open(other);
+    await expect(second.getByText('How can I help?')).toBeVisible();
+    await other.locator('#close').click();
+    await signIn(other, key);
+    await open(other);
+    await expect(second.locator('time')).toHaveAttribute('datetime', stamp!);
+    await page.locator('#logout').click();
+    await expect(page.getByText(/Signed out/)).toBeVisible();
+    await send(other, 'Where?');
+    await expect(second.locator('.assistant').last()).toContainText('For this refill');
+    await page.reload();
+    await open(page);
+    await expect(chat.getByText('How can I help?')).toBeVisible();
+    await page.locator('#close').click();
+    await signIn(page, key);
+    await open(page);
+    await expect(chat.locator('time')).toHaveAttribute('datetime', stamp!);
+    await expect(chat.locator('.user')).toHaveCount(2);
+    await chat.getByLabel('Chat history').click();
+    if (live()) {
+      await chat.getByRole('button', { name: 'Delete chat 1' }).click();
+      await chat.getByText('Confirm deletion').click();
+      await expect(chat.getByRole('status')).toHaveText('Conversation deleted.');
+      await second.getByLabel('Chat history').click();
+      await expect(second.getByText(/No conversations/)).toBeVisible();
+    } else await expect(chat.getByText(/Available while/)).toBeVisible();
+  } finally {
+    await other.close();
+  }
+});
+
+test('history outage does not auto-create another conversation', async ({ page }) => {
+  const methods: string[] = [];
+  await page.route('**/api/chats', (route) => {
+    methods.push(route.request().method());
+    return route.fulfill({ status: 502 });
+  });
+  await page.goto('/');
+  const chat = await open(page);
+  await expect(chat.getByRole('alert')).toContainText('Chat unavailable');
+  expect(methods).toEqual(['GET']);
 });

@@ -4,7 +4,9 @@ import { Hono } from 'hono';
 import { once } from 'node:events';
 import { parseLocal } from '../server/local';
 import { exposureManifest, refill } from '../server/experience';
-import { runtimeRoutes, type Owner } from '../server/runtime';
+import { runtimeRoutes } from '../server/runtime';
+import type { Owner } from '../server/access';
+import { account } from './account';
 
 const env = `CPK_INTELLIGENCE_API_KEY=cpk-fixture
 INTELLIGENCE_API_URL=http://localhost:19001
@@ -30,9 +32,12 @@ test('local preview never selects a cloud default, mixed endpoints or URL creden
 
 test('real Intelligence SDK against a loopback HTTP fixture: owner grants, messages and join metadata', async () => {
   const provider = new Hono();
-  const owner: Owner = { id: crypto.randomUUID(), threads: new Map() };
+  const owner = account(refill);
   const messageId = crypto.randomUUID();
   let created = '';
+  let outage = false;
+  let missing = false;
+  let deletes = 0;
   const scopes: string[] = [];
   provider.use('*', async (c, next) => {
     if (c.req.header('authorization') !== 'Bearer cpk-fixture') return c.body(null, 403);
@@ -46,13 +51,25 @@ test('real Intelligence SDK against a loopback HTTP fixture: owner grants, messa
   });
   provider.get('/api/threads', (c) => {
     scopes.push(c.req.query('userId')!);
-    return c.json({ threads: [{ id: created }, { id: 'not-granted' }], joinCode: 'list-secret' });
+    if (outage) return c.body(null, 503);
+    if (!c.req.query('cursor'))
+      return c.json({ threads: [{ id: 'not-granted' }], nextCursor: 'next', joinCode: 'list-secret' });
+    return c.json({ threads: missing ? [] : [{ id: created }] });
   });
   provider.post('/api/threads/:id/connect', async (c) => {
     scopes.push((await c.req.json()).userId);
     return c.json({ threadId: c.req.param('id'), joinToken: 'demo-join' });
   });
+  provider.delete('/api/threads/:id', async (c) => {
+    const { userId } = await c.req.json();
+    if (userId !== owner.id || c.req.param('id') !== created) return c.body(null, 403);
+    deletes++;
+    if (deletes === 1) return c.body(null, 503);
+    if (deletes === 2) missing = true; // Committed, but ack lost.
+    return c.body(null, deletes === 2 ? 502 : 404);
+  });
   provider.get('/api/threads/:id/messages', (c) => {
+    if (missing) return c.body(null, 404);
     scopes.push(c.req.query('userId')!);
     return c.json({ messages: [{ id: messageId, role: 'user', content: 'existing' }] });
   });
@@ -96,9 +113,27 @@ test('real Intelligence SDK against a loopback HTTP fixture: owner grants, messa
     });
     const run = await post('run', { messages: [{ id: messageId, role: 'user', content: 'duplicate' }] });
     expect(run.status).toBe(409);
-    expect(scopes).toEqual(Array(4).fill(owner.id));
+    expect(scopes).toEqual(Array(5).fill(owner.id));
     expect((await post('connect', { threadId: crypto.randomUUID() })).status).toBe(404);
     expect((await post('run', { lastSeenEventId: null })).status).toBe(400);
+    outage = true;
+    expect((await app.request('/api/chats')).status).toBe(502);
+    outage = false;
+    missing = true;
+    expect((await app.request('/api/chats')).status).toBe(502);
+    missing = false;
+    const remove = () => app.request(`/api/chats/${created}`, { method: 'DELETE' });
+    expect((await remove()).status).toBe(502);
+    expect(await (await app.request('/api/chats')).json()).toEqual([
+      { threadId: created, updated: expect.any(Number), pending: true },
+    ]);
+    for (const action of ['run', 'connect', `stop/${created}`])
+      expect((await post(action, {})).status).toBe(404);
+    expect((await remove()).status).toBe(502);
+    expect(owner.threads.has(created)).toBe(false);
+    expect((await remove()).status).toBe(204);
+    expect(owner.threads.list()).toEqual([]);
+    expect(deletes).toBe(3);
     // The stand-in deliberately has no entitlement endpoint. Do not infer a working live stack.
   } finally {
     server.close();

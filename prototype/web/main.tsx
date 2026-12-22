@@ -16,7 +16,7 @@ type Session = {
   activities: string[];
   presentation: { theme: string; intro: string; prompts: string[]; placeholder: string };
 };
-type Chat = { threadId: string; updated: number };
+type Chat = { threadId: string; updated: number; pending?: boolean };
 const date = (time: string | number) =>
   new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
 
@@ -66,21 +66,40 @@ function Panel({ session }: { session: Session }) {
   const [id, select] = useState('');
   const [history, show] = useState<Chat[] | null>(null);
   const [busy, setBusy] = useState(true);
+  const [confirming, confirm] = useState('');
+  const [notice, notify] = useState('');
+  const headers = { Authorization: `Bearer ${session.token}` };
+  async function remove(chat: Chat) {
+    confirm('');
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/chats/${chat.threadId}`, { method: 'DELETE', headers });
+      if (!r.ok) throw new Error();
+      notify('Conversation deleted.');
+      show(history!.filter((item) => item.threadId !== chat.threadId));
+      if (id === chat.threadId) select('');
+    } catch {
+      // A lost response is ambiguous. Don't offer stale locally cached history.
+      notify('Deletion not confirmed. Check chat history and retry if needed.');
+      await load('list');
+    } finally {
+      setBusy(false);
+    }
+  }
   async function load(mode: 'open' | 'new' | 'list') {
+    confirm('');
     setBusy(true);
     try {
       const request = async (method: string) => {
-        const r = await fetch('/api/chats', {
-          method,
-          headers: { Authorization: `Bearer ${session.token}` },
-        });
+        const r = await fetch('/api/chats', { method, headers });
         if (!r.ok) throw new Error();
         return r.json();
       };
       const chats: Chat[] = mode === 'new' ? [] : await request('GET');
-      if (mode === 'list') show(chats);
+      const active = chats.find((chat) => !chat.pending);
+      if (mode === 'list' || (chats.length && !active)) show(chats);
       else {
-        select((chats[0] ?? (await request('POST'))).threadId);
+        select((active ?? (await request('POST'))).threadId);
         show(null);
       }
       setBusy(false);
@@ -98,7 +117,10 @@ function Panel({ session }: { session: Session }) {
         <button
           aria-label="Chat history"
           disabled={busy}
-          onClick={() => (history ? show(null) : load('list'))}
+          onClick={() => {
+            notify('');
+            void load(history ? 'open' : 'list');
+          }}
         >
           <History />
         </button>
@@ -109,19 +131,53 @@ function Panel({ session }: { session: Session }) {
       {history ? (
         <main>
           <h2>Chat history</h2>
-          <p>Available while the demo server is running.</p>
-          {history.map((chat, i) => (
-            <button
-              className="choice"
-              key={chat.threadId}
-              onClick={() => {
-                select(chat.threadId);
-                show(null);
-              }}
-            >
-              Chat {history.length - i} · {date(chat.updated)}
-            </button>
-          ))}
+          <p>
+            {session.mode === 'memory'
+              ? 'Available while the demo server is running.'
+              : 'Saved in Local Intelligence for this demo account.'}
+          </p>
+          {notice && <p role="status">{notice}</p>}
+          {!history.length && <p>No conversations. Choose New chat to start.</p>}
+          {history.map((chat, i) =>
+            confirming === chat.threadId ? (
+              <section key={chat.threadId}>
+                <p>Delete chat {history.length - i} from Local Intelligence? This cannot be undone.</p>
+                <div className="history-row">
+                  <button className="choice" onClick={() => confirm('')}>
+                    Cancel
+                  </button>
+                  <button className="remove" onClick={() => remove(chat)}>
+                    Confirm deletion
+                  </button>
+                </div>
+              </section>
+            ) : (
+              <div className="history-row" key={chat.threadId}>
+                <button
+                  className="choice"
+                  disabled={busy || chat.pending}
+                  onClick={() => {
+                    notify('');
+                    confirm('');
+                    select(chat.threadId);
+                    show(null);
+                  }}
+                >
+                  Chat {history.length - i} · {date(chat.updated)}
+                </button>
+                {session.mode !== 'memory' && (
+                  <button
+                    className="remove"
+                    disabled={busy}
+                    onClick={() => (chat.pending ? remove(chat) : confirm(chat.threadId))}
+                  >
+                    {chat.pending ? 'Retry deletion' : 'Delete'}
+                    <span className="sr"> chat {history.length - i}</span>
+                  </button>
+                )}
+              </div>
+            ),
+          )}
         </main>
       ) : (
         id && <Conversation session={session} key={id} id={id} setBusy={setBusy} />

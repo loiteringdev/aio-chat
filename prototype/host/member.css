@@ -206,3 +206,33 @@ iframe {
   font-family: system-ui;
   font-weight: 650;
 }
+#account {
+  margin-bottom: 24px;
+  font-size: 14px;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#account button {
+  color: inherit;
+  text-decoration: underline;
+  padding: 9px 0;
+}
+#account output {
+  display: block;
+  user-select: all;
+  overflow-wrap: anywhere;
+  font-family: monospace;
+}
+#login {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+#login input {
+  padding: 8px;
+  max-width: 100%;
+}
