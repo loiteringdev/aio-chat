@@ -22,7 +22,7 @@
           <p class="label">Refill #0184</p>
           <h2>Planning a pickup?</h2>
           <p>Check if your refill is ready or find out where to pick it up.</p>
-          <button id="launch">
+          <button id="launch" data-placement="refill-sandbox" data-frame="http://localhost:4174">
             <svg
               width="20"
               height="20"
@@ -59,7 +59,10 @@
         </div>
         <a href="/support">Contact support ↗</a>
       </section>
-      <small>Sandbox · Synthetic member and pharmacy data only. Don't enter personal information.</small>
+      <small
+        >Sandbox · Synthetic member and pharmacy data only. Don't enter personal information.
+        <a href="/exposure.json" target="_blank" rel="noreferrer">Data exposure ↗</a></small
+      >
     </main>
     <dialog aria-label="Juniper assistant">
       <div class="top">

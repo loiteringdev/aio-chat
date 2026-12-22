@@ -5,8 +5,24 @@
   "placement": "refill-sandbox",
   "origin": "http://127.0.0.1:4173",
   "agent": "pharmacy-status-v1",
-  "activities": ["aio.status.v1"],
+  "activities": [
+    "aio.status.v1"
+  ],
   "title": "Juniper assistant",
   "supportUrl": "http://127.0.0.1:4173/support",
-  "owner": "member-experience"
+  "owner": "member-experience",
+  "exposure": {
+    "agentContext": "prior-text",
+    "model": "none",
+    "history": "text-and-approved-activities"
+  },
+  "presentation": {
+    "theme": "forest",
+    "intro": "Ask about your refill or where to pick it up.",
+    "prompts": [
+      "Is my refill ready?",
+      "Where can I pick it up?"
+    ],
+    "placeholder": "Ask about a refill\u2026"
+  }
 }

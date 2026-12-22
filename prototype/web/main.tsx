@@ -5,16 +5,25 @@ import { useAgent } from '@copilotkit/react-core/v2/headless';
 import { ArrowUp, CheckCircle2, History, Plus, Sparkles, Square } from 'lucide-react';
 import './style.css';
 
-const host = 'http://127.0.0.1:4173';
+const host = location.port === '4177' ? 'http://store.localhost:4176' : 'http://127.0.0.1:4173';
 const root = createRoot(document.querySelector('#root')!);
-type Session = { token: string; expires: number; title: string; supportUrl: string };
+type Session = {
+  token: string;
+  expires: number;
+  title: string;
+  supportUrl: string;
+  activities: string[];
+  presentation: { theme: string; intro: string; prompts: string[]; placeholder: string };
+};
 type Chat = { threadId: string; updated: number };
 const date = (time: string | number) =>
   new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
 
 function unavailable() {
   root.render(
-    <p role="alert">Chat unavailable. Close and reopen the panel, or contact support from My pharmacy.</p>,
+    <p role="alert">
+      Chat unavailable. Close and reopen the panel, or contact support in the host application.
+    </p>,
   );
 }
 async function bootstrap({ source, origin, data }: MessageEvent) {
@@ -28,6 +37,8 @@ async function bootstrap({ source, origin, data }: MessageEvent) {
     });
     if (!response.ok) throw new Error();
     const session: Session = await response.json();
+    document.title = session.title;
+    document.body.dataset.theme = session.presentation.theme;
     const copilotkit = new CopilotKitCoreReact({
       runtimeUrl: `${location.origin}/api`,
       runtimeTransport: 'rest',
@@ -112,7 +123,7 @@ function Panel({ session }: { session: Session }) {
           ))}
         </main>
       ) : (
-        id && <Conversation key={id} id={id} setBusy={setBusy} />
+        id && <Conversation session={session} key={id} id={id} setBusy={setBusy} />
       )}
       <footer>
         Demo data only ·{' '}
@@ -124,7 +135,15 @@ function Panel({ session }: { session: Session }) {
   );
 }
 
-function Conversation({ id, setBusy }: { id: string; setBusy: (busy: boolean) => void }) {
+function Conversation({
+  session,
+  id,
+  setBusy,
+}: {
+  session: Session;
+  id: string;
+  setBusy: (busy: boolean) => void;
+}) {
   const { agent, isReady } = useAgent({ agentId: `chat-${id}`, runtimeAgentId: 'default', threadId: id });
   const [state, setState] = useState<'connecting' | 'idle' | 'running' | 'failed' | 'stopped'>('connecting');
   const [draft, setDraft] = useState('');
@@ -196,8 +215,8 @@ function Conversation({ id, setBusy }: { id: string; setBusy: (busy: boolean) =>
           <section className="start">
             <Sparkles size={30} />
             <h1>How can I help?</h1>
-            <p>Ask about your refill or where to pick it up. Please use made-up information only.</p>
-            {['Is my refill ready?', 'Where can I pick it up?'].map((q) => (
+            <p>{session.presentation.intro} Please use made-up information only.</p>
+            {session.presentation.prompts.map((q) => (
               <button className="choice" key={q} onClick={() => turn(q)}>
                 {q}
               </button>
@@ -212,7 +231,21 @@ function Conversation({ id, setBusy }: { id: string; setBusy: (busy: boolean) =>
                 {String(m.content)}
               </p>
             );
-          if (m.role === 'activity' && m.activityType === 'aio.status.v1' && m.content.status === 'ready') {
+          if (m.role !== 'activity' || !session.activities.includes(m.activityType)) return null;
+          if (m.activityType === 'aio.delivery.v1' && m.content.status === 'in-transit') {
+            const asOf = String(m.content.asOf);
+            const days = Number(m.content.etaDays);
+            return (
+              <section key={m.id} className="status">
+                <strong>
+                  In transit · {days} {days === 1 ? 'day' : 'days'} to delivery
+                </strong>
+                <p>Source: Parcel dispatch</p>
+                <time dateTime={asOf}>Last checked {date(asOf)}</time>
+              </section>
+            );
+          }
+          if (m.activityType === 'aio.status.v1' && m.content.status === 'ready') {
             const asOf = String(m.content.asOf);
             return (
               <section key={m.id} className="status">
@@ -244,7 +277,7 @@ function Conversation({ id, setBusy }: { id: string; setBusy: (busy: boolean) =>
           ref={input}
           aria-label="Message"
           autoComplete="off"
-          placeholder="Ask about a refill…"
+          placeholder={session.presentation.placeholder}
           value={draft}
           maxLength={500}
           disabled={pending || full}

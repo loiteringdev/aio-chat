@@ -1,10 +1,8 @@
-const frameOrigin = 'http://localhost:4174';
-
 // The host integrates only this module. No application access to the transcript.
-export function mount(selector, { placement, bootstrap, onClose }) {
+export function mount(selector, { placement, frameOrigin, bootstrap, onClose }) {
   const container = document.querySelector(selector);
   const frame = document.createElement('iframe');
-  frame.title = 'Pharmacy chat';
+  frame.title = 'Chat assistant';
   frame.src = frameOrigin;
   let started = false;
   let disposed = false;

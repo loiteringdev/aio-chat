@@ -138,3 +138,23 @@ a {
   overflow: hidden;
   clip-path: inset(50%);
 }
+[data-theme='indigo'] {
+  color: #2b2754;
+}
+[data-theme='indigo'] :is(a, button, .status strong) {
+  color: #453a99;
+}
+[data-theme='indigo'] :is(.status, button:hover) {
+  background: #ebeafe;
+}
+[data-theme='indigo'] :is(.status, .choice, form) {
+  border-color: #b9b2e8;
+}
+[data-theme='indigo'] :is(form button, .user) {
+  background: #4835a0;
+  color: white;
+}
+[data-theme='indigo'] h1 {
+  font-family: system-ui;
+  font-weight: 650;
+}

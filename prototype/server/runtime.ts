@@ -1,3 +1,4 @@
+import type { Experience } from './experience';
 import { HttpAgent } from '@ag-ui/client';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -9,9 +10,9 @@ const { CopilotRuntime, InMemoryAgentRunner, createCopilotRuntimeHandler } = awa
 );
 
 export type Owner = { id: string; threads: Map<string, number> };
-export function runtimeRoutes(url: string, secret: string) {
+export function runtimeRoutes(url: string, secret: string, placement: Experience) {
   const agent = new HttpAgent({ url, headers: { Authorization: `Bearer ${secret}` } });
-  agent.use(govern);
+  agent.use(govern(placement));
   const runner = new InMemoryAgentRunner();
   const runtime = new CopilotRuntime({
     agents: { default: agent },
@@ -37,6 +38,18 @@ export function runtimeRoutes(url: string, secret: string) {
         },
       }),
     );
+  api.post('/chats', (c) => {
+    const threadId = crypto.randomUUID();
+    c.var.owner.threads.set(threadId, Date.now());
+    return c.json({ threadId });
+  });
+  api.get('/chats', (c) =>
+    c.json(
+      [...c.var.owner.threads]
+        .map(([threadId, updated]) => ({ threadId, updated }))
+        .sort((a, b) => b.updated - a.updated),
+    ),
+  );
   api.get('/info', (c) => invoke(c.req.raw.signal, c.var.owner, 'info'));
   api.post('/agent/default/stop/:id', async (c) => {
     const { owner } = c.var;

@@ -184,3 +184,25 @@ iframe {
     margin: 0;
   }
 }
+.store {
+  color: #2b2754;
+  background: #faf9ff;
+}
+.store .hero {
+  background: #ebeafe;
+}
+.store .mark,
+.store a,
+.store .label,
+.store #logout {
+  color: #453a99;
+}
+.store #launch,
+.store .top {
+  background: #4835a0;
+}
+.store h1,
+.store h2 {
+  font-family: system-ui;
+  font-weight: 650;
+}

@@ -5,7 +5,8 @@ let chat;
 launch.onclick = () => {
   panel.showModal();
   chat = mount('#assistant', {
-    placement: 'refill-sandbox',
+    placement: launch.dataset.placement,
+    frameOrigin: launch.dataset.frame,
     bootstrap: async (placement) => {
       const response = await fetch('/chat/session', {
         method: 'POST',

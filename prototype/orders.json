@@ -1,0 +1,23 @@
+{
+  "app": "store-web",
+  "experience": "order-tracking",
+  "environment": "sandbox",
+  "placement": "orders-sandbox",
+  "origin": "http://store.localhost:4176",
+  "agent": "shipping-v1",
+  "activities": ["aio.delivery.v1"],
+  "title": "Parcel assistant",
+  "supportUrl": "http://store.localhost:4176/support",
+  "owner": "store-operations",
+  "exposure": {
+    "agentContext": "question-only",
+    "model": "none",
+    "history": "text-and-approved-activities"
+  },
+  "presentation": {
+    "theme": "indigo",
+    "intro": "Check your order or find out how delivery works.",
+    "prompts": ["Where is my order?", "Do I need to sign?"],
+    "placeholder": "Ask about delivery…"
+  }
+}
