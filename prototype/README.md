@@ -1,6 +1,6 @@
 # Juniper and Parcel · managed chat pilot
 
-A local application-owner walkthrough of [the managed chat design](../docs/design.md). No CopilotKit account, model, real identity, pharmacy API or external agent required. **Synthetic data only. Do not deploy.** This is a deterministic fixture, not a medical assistant.
+A local application-owner walkthrough of [the managed chat design](../docs/design.md). By default, no CopilotKit account, model, real identity, pharmacy API or external agent required. **Synthetic data only. Do not deploy.** This is a deterministic fixture, not a medical assistant.
 
 ## Run
 
@@ -64,4 +64,4 @@ One Node process simulates three parties per app. Both placements are checked at
 
 - The member cookie is a synthetic login. Accounts, mappings and thread IDs are process-local. The bounded OSS runner stores the only history; it can evict a conversation while its demo metadata remains. Restart loses everything. Revocation prevents new HTTP access, not delivery already in flight in another tab. Session expiry requires reopening. No durability, automatic network recovery, cross-device, deletion or audit guarantees.
 - Use only on a trusted development machine. No TLS, real tenant controls, hardened abuse limits, production observability or security review. `npm audit` reports transitive advisories including Zod, KaTeX and the Runtime's nested Node adapter. Resolve or assess reachability before deployment. The frame bundle is loaded on demand; measure first-open cost before embedding in a production application.
-- **Intelligence is not enabled.** This is not a flag flip: the prototype reads text from the OSS runner and exposes local metadata routes. For the [managed comparison](../docs/research/copilotkit-and-ag-ui.md#what-would-change-the-decision), replace these with provider-scoped history, verify user and project scoping, inspect stored events and direct WebSocket delivery for the same blocked fixture, then repeat on two instances and devices. Do not infer vendor recording behavior from the OSS result.
+- **Local Intelligence is opt-in.** [Setup, tests and remaining evidence](INTELLIGENCE.md). Docker Desktop and a CopilotKit account are required for the preview on macOS. The default demo never reads the local project file. In the preview, records may persist beyond logout and process restart even though the synthetic app grants do not.

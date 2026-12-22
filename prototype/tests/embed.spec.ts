@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readLocal } from '../server/local';
+const live = () => test.info().project.name === 'local-intelligence';
 
 async function open(page: Page) {
   await page.getByRole('button', { name: 'Ask Juniper' }).click();
@@ -20,6 +22,7 @@ for (const width of [1280, 375]) {
     await page.goto('/');
     await expect(page.locator('iframe')).toHaveCount(0);
     const chat = await open(page);
+    await expect(chat.locator('footer')).toContainText(live() ? 'Local Intelligence' : 'In memory');
     await chat.getByText('Is my refill ready?').click();
     await expect(chat.locator('time')).toBeVisible();
     const checked = await chat.locator('time').getAttribute('datetime');
@@ -54,9 +57,9 @@ test('stop a slow answer without retrying', async ({ page }) => {
   const chat = await open(page);
   await send(page, '/slow');
   await expect(chat.locator('.assistant')).toContainText('Your');
-  const stopped = page.waitForResponse((r) => r.url().includes('/stop/'));
+  const stopped = live() ? null : page.waitForResponse((r) => r.url().includes('/stop/'));
   await chat.getByLabel('Stop response').click();
-  expect((await stopped).ok()).toBeTruthy();
+  if (stopped) expect((await stopped).ok()).toBeTruthy();
   await expect(chat.getByRole('status')).toContainText('stopped');
   await expect(chat.locator('time')).toHaveCount(0);
   await page.locator('#close').click();
@@ -80,21 +83,37 @@ test('closing during delivery reattaches instead of resubmitting', async ({ page
 });
 
 test('governance excludes a disallowed card from live delivery and replay', async ({ page }) => {
+  const sockets: string[] = [];
+  const frames: string[] = [];
+  page.on('websocket', (socket) => {
+    sockets.push(new URL(socket.url()).origin);
+    socket.on('framereceived', ({ payload }) => frames.push(String(payload)));
+  });
   await page.goto('/');
   const chat = await open(page);
   const run = page.waitForResponse((r) => r.url().endsWith('/run'));
   await send(page, '/blocked');
   const stream = await (await run).text();
-  expect(stream).not.toMatch(/private fixture detail|ACTIVITY_SNAPSHOT/);
-  expect(stream).toContain('RUN_ERROR');
   await expect(chat.getByRole('status')).toContainText('interrupted');
+  const verify = (response: string) => {
+    const record = live() ? frames.join('') : response;
+    expect(record).not.toMatch(/private fixture detail|ACTIVITY_SNAPSHOT/);
+    expect(record).toContain('RUN_ERROR');
+    if (live()) {
+      expect(sockets.length).toBeGreaterThan(0);
+      expect(sockets.every((origin) => origin === readLocal().wsUrl)).toBe(true);
+      expect(response).toContain('joinToken');
+    }
+  };
+  verify(stream);
   await page.locator('#close').click();
+  frames.length = 0;
   const replay = page.waitForResponse((r) => r.url().endsWith('/connect'));
   await open(page);
   const events = await (await replay).text();
-  expect(events).toContain('/blocked');
-  expect(events).not.toMatch(/private fixture detail|ACTIVITY_SNAPSHOT/);
   await expect(chat.getByRole('status')).toContainText('interrupted');
+  await expect(chat.locator('.user')).toContainText('/blocked');
+  verify(events);
 });
 
 test('an upstream error stays generic and does not disable the support path', async ({ page }) => {

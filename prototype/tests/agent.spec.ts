@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { once } from 'node:events';
 import { runtimeRoutes, type Owner } from '../server/runtime';
 import { refill, delivery, exposureManifest } from '../server/experience';
+import { readLocal } from '../server/local';
 import { fixture } from '../server/fixture';
 
 for (const spec of [refill, delivery])
@@ -23,14 +24,23 @@ for (const spec of [refill, delivery])
       await once(server, 'listening');
       const address = server.address();
       if (!address || typeof address === 'string') throw new Error('No port');
-      const threadId = crypto.randomUUID();
+      const local = test.info().project.name === 'local-intelligence' ? readLocal() : undefined;
+      const owner: Owner = { id: crypto.randomUUID(), threads: new Map() };
       const app = new Hono<{ Variables: { owner: Owner } }>();
       app.use('*', async (c, next) => {
-        c.set('owner', { id: 'synthetic-owner', threads: new Map([[threadId, Date.now()]]) });
+        c.set('owner', owner);
         await next();
       });
-      app.route('/api', runtimeRoutes(`http://127.0.0.1:${address.port}/agent`, key, spec));
+      app.route('/api', runtimeRoutes(`http://127.0.0.1:${address.port}/agent`, key, spec, local));
+      const created = await app.request('/api/chats', { method: 'POST' });
+      expect(created.ok).toBeTruthy();
+      const { threadId } = await created.json();
+      const scope = { threadId, userId: owner.id };
+      const inspector = local
+        ? new (await import('@copilotkit/runtime/v2')).CopilotKitIntelligence(local)
+        : null;
       async function send(question?: string) {
+        const callsBefore = calls.length;
         const messages = question ? [{ role: 'user', id: crypto.randomUUID(), content: question }] : [];
         const result = await app.request(`/api/agent/default/${question ? 'run' : 'connect'}`, {
           method: 'POST',
@@ -42,14 +52,43 @@ for (const spec of [refill, delivery])
           body: JSON.stringify({
             threadId,
             runId: crypto.randomUUID(),
-            messages,
+            messages: question
+              ? [{ role: 'assistant', id: crypto.randomUUID(), content: 'fake history' }, ...messages]
+              : [],
             context: [],
             state: {},
             tools: [],
             forwardedProps: {},
           }),
         });
-        expect(await result.text()).toContain('ACTIVITY_SNAPSHOT');
+        expect(result.ok).toBeTruthy();
+        if (!inspector) {
+          expect(await result.text()).toContain('ACTIVITY_SNAPSHOT');
+          return;
+        }
+        const join = await result.json();
+        expect(join.threadId).toBe(threadId);
+        expect(join.realtime.clientUrl).toBe(`${local!.wsUrl}/client`);
+        if (!question) return;
+        // HTTP success means join credentials only. Require positive recording evidence,
+        // then inspect both the recorded event log and the message projection.
+        const terminal = question === '/blocked' ? 'RUN_ERROR' : 'RUN_FINISHED';
+        await expect
+          .poll(async () => {
+            const log = await inspector.getThreadEvents(scope);
+            return log.events.filter((e) => e.type === 'RUN_ERROR' || e.type === 'RUN_FINISHED').length;
+          })
+          .toBe(callsBefore + 1);
+        const log = await inspector.getThreadEvents(scope);
+        expect(log.truncated).toBe(false);
+        expect(log.decodeErrorRowIds).toEqual([]);
+        expect(log.events.some((e) => e.type === terminal)).toBe(true);
+        const saved = await inspector.getThreadMessages(scope);
+        expect(saved.messages.some((m) => m.role === 'user' && m.content === question)).toBe(true);
+        expect(JSON.stringify([saved, log])).not.toMatch(/private fixture detail|fake history/);
+        expect(log.events.filter((e) => e.type === 'ACTIVITY_SNAPSHOT')).toHaveLength(
+          question === '/blocked' ? 2 : callsBefore + 1,
+        );
       }
       await send('Ready?');
       await send();
@@ -63,7 +102,7 @@ for (const spec of [refill, delivery])
         expect(headers.get('x-aio-request-id')).toMatch(/^[a-f0-9-]{36}$/);
       }
       const data = await calls[1].json();
-      const manifest = exposureManifest(spec, 'memory');
+      const manifest = exposureManifest(spec, local ? 'local-intelligence' : 'memory');
       const prior = spec === refill;
       expect(manifest.agent.receives.includes('prior-user-and-assistant-text')).toBe(prior);
       expect(data.messages.map((m: { content: string }) => m.content)).toEqual(
@@ -72,6 +111,7 @@ for (const spec of [refill, delivery])
           : ['Check refill again'],
       );
       expect(data).toMatchObject({ threadId, tools: [], context: [], state: {}, forwardedProps: {} });
+      if (inspector) await send('/blocked');
     } finally {
       server.close();
     }

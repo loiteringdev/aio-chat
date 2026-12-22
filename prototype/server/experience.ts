@@ -11,7 +11,6 @@ const common = {
   title: label,
   owner: label,
   supportUrl: z.url(),
-  activities: z.array(label),
   exposure: z.strictObject({
     agentContext: z.enum(['prior-text', 'question-only']),
     model: z.literal('none'),
@@ -86,6 +85,7 @@ export function exposureManifest(s: Experience, mode: HistoryMode) {
     },
     history: {
       provider: mode,
+      evidence: mode === 'memory' ? 'synthetic-replay-tested' : 'requires-live-verification',
       content: s.exposure.history,
       activities: s.activities,
       identity: 'placement-scoped-opaque-id',

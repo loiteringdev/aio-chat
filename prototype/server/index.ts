@@ -7,6 +7,10 @@ import { experiences, exposureManifest, type Experience } from './experience';
 import { runtimeRoutes, type Owner } from './runtime';
 import { fixture } from './fixture';
 
+import { readLocal } from './local';
+const local = process.argv.includes('--intelligence') ? readLocal() : undefined;
+const mode = local ? 'local-intelligence' : 'memory';
+console.info(`History: ${mode}`);
 const id = () => crypto.randomUUID();
 function app(origin: string, framing: string) {
   const server = new Hono<{ Variables: { owner: Owner } }>();
@@ -70,12 +74,14 @@ function start(placement: Experience) {
     deleteCookie(c, 'member', { path: '/' });
     return c.body(null, 204);
   });
-  host.get('/exposure.json', (c) => c.json(exposureManifest(placement, 'memory')));
+  host.get('/exposure.json', (c) => c.json(exposureManifest(placement, mode)));
   host.get('/support', serveStatic({ path: store ? './host/orders-support.html' : './host/support.html' }));
   for (const asset of ['embed.js', 'member.js', 'member.css'])
     host.get('/' + asset, serveStatic({ root: './host' }));
 
-  const frame = app(frameOrigin, `frame-ancestors ${hostOrigin}`);
+  const connections = local ? `; connect-src 'self' ${local.wsUrl}` : '';
+  const frame = app(frameOrigin, `frame-ancestors ${hostOrigin}${connections}`);
+  frame.onError((_err, c) => c.body(null, 502));
   frame.post('/v1/sessions/exchange', async (c) => {
     const code = (await c.req.json().catch(() => null))?.code;
     const grant = codes.get(code);
@@ -85,7 +91,7 @@ function start(placement: Experience) {
     const expires = Date.now() + 15 * 60_000;
     sessions.set(token, { owner: grant.owner, expires });
     const { title, supportUrl, presentation, activities } = placement;
-    return c.json({ token, expires, title, supportUrl, presentation, activities });
+    return c.json({ token, expires, title, supportUrl, presentation, activities, mode });
   });
   frame.use('/api/*', async (c, next) => {
     const auth = c.req.header('authorization');
@@ -94,7 +100,7 @@ function start(placement: Experience) {
     c.set('owner', session.owner);
     await next();
   });
-  frame.route('/api', runtimeRoutes(`http://127.0.0.1:${port + 2}/agent`, agentKey, placement));
+  frame.route('/api', runtimeRoutes(`http://127.0.0.1:${port + 2}/agent`, agentKey, placement, local));
   frame.use('*', serveStatic({ root: './web/dist' }));
   for (const [offset, server] of [host, frame, fixture(agentKey, placement.agent)].entries()) {
     serve({ hostname: '127.0.0.1', port: port + offset, fetch: server.fetch });

@@ -15,6 +15,8 @@ npm start
 
 Open http://127.0.0.1:4173 for **Ask Juniper** or http://store.localhost:4176 for **Ask Parcel** in Chromium. Compare **Data exposure** on each page. See [what crosses each boundary](prototype/README.md#what-crosses-each-boundary) for the governance walkthrough.
 
+**Optional:** [Evaluate Intelligence locally](prototype/INTELLIGENCE.md) using Docker Desktop and the CopilotKit CLI. The opt-in adapter and tests are included; live history and WebSocket behavior are not yet verified.
+
 ## The first integration
 
 An application team registers an existing read-only AG-UI agent, adds a server route that vouches for its signed-in user, and mounts a themed web embed. The user can ask a question, reopen the conversation, see when the answer was last checked and reach the application's existing support channel.

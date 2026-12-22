@@ -78,11 +78,12 @@ test('server scopes all thread routes to the account, not knowledge of a UUID', 
       },
     });
     const events = await r.text();
-    expect(events).toContain('RUN_FINISHED');
+    const live = test.info().project.name === 'local-intelligence';
+    expect(events).toContain(live ? 'joinToken' : 'RUN_FINISHED');
     expect(events).not.toContain('fake history');
     const renewed = await access(request);
     const replay = await request.post(`${endpoint}/connect`, { headers: renewed, data: base });
-    expect(await replay.text()).toContain('Willow Lane');
+    expect(await replay.text()).toContain(live ? 'joinToken' : 'Willow Lane');
   } finally {
     await other.dispose();
   }

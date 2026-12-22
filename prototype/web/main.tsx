@@ -8,6 +8,7 @@ import './style.css';
 const host = location.port === '4177' ? 'http://store.localhost:4176' : 'http://127.0.0.1:4173';
 const root = createRoot(document.querySelector('#root')!);
 type Session = {
+  mode: 'memory' | 'local-intelligence';
   token: string;
   expires: number;
   title: string;
@@ -126,7 +127,7 @@ function Panel({ session }: { session: Session }) {
         id && <Conversation session={session} key={id} id={id} setBusy={setBusy} />
       )}
       <footer>
-        Demo data only ·{' '}
+        {session.mode === 'memory' ? 'Demo · In memory' : 'Demo · Local Intelligence'} ·{' '}
         <a href={session.supportUrl} target="_blank" rel="noreferrer">
           Contact support ↗
         </a>
