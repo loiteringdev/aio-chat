@@ -27,10 +27,23 @@ panel.onclick = (e) => {
   if (e.target === panel) panel.close();
 };
 document.querySelector('#close').onclick = () => panel.close();
-document.querySelector('#logout').onclick = async () => {
+// This host's login is shared by tabs. Remove the iframe (and its active
+// stream) elsewhere too. This does not revoke the provider's join token.
+const signOut = document.querySelector('#logout');
+const account = 'BroadcastChannel' in window ? new BroadcastChannel('demo-account') : null;
+function signedOut() {
+  launch.disabled = true;
+  chat?.destroy();
+  panel.close();
+  signOut.replaceWith('Signed out · reload for a new demo account');
+}
+account?.addEventListener('message', ({ data }) => {
+  if (data === 'signed-out') signedOut();
+});
+signOut.onclick = async () => {
   const response = await fetch('/logout', { method: 'POST' });
   if (response.ok) {
-    launch.disabled = true;
-    document.querySelector('#logout').replaceWith('Signed out · reload for a new demo account');
+    signedOut();
+    account?.postMessage('signed-out');
   }
 };

@@ -26,12 +26,16 @@ for (const spec of [refill, delivery])
       if (!address || typeof address === 'string') throw new Error('No port');
       const local = test.info().project.name === 'local-intelligence' ? readLocal() : undefined;
       const owner: Owner = { id: crypto.randomUUID(), threads: new Map() };
-      const app = new Hono<{ Variables: { owner: Owner } }>();
-      app.use('*', async (c, next) => {
-        c.set('owner', owner);
-        await next();
-      });
-      app.route('/api', runtimeRoutes(`http://127.0.0.1:${address.port}/agent`, key, spec, local));
+      const url = `http://127.0.0.1:${address.port}/agent`;
+      function instance(account: Owner) {
+        const app = new Hono<{ Variables: { owner: Owner } }>();
+        app.use('*', async (c, next) => {
+          c.set('owner', account);
+          await next();
+        });
+        return app.route('/api', runtimeRoutes(url, key, spec, local));
+      }
+      const app = instance(owner);
       const created = await app.request('/api/chats', { method: 'POST' });
       expect(created.ok).toBeTruthy();
       const { threadId } = await created.json();
@@ -39,10 +43,10 @@ for (const spec of [refill, delivery])
       const inspector = local
         ? new (await import('@copilotkit/runtime/v2')).CopilotKitIntelligence(local)
         : null;
-      async function send(question?: string) {
+      async function send(runtime: typeof app, question?: string) {
         const callsBefore = calls.length;
         const messages = question ? [{ role: 'user', id: crypto.randomUUID(), content: question }] : [];
-        const result = await app.request(`/api/agent/default/${question ? 'run' : 'connect'}`, {
+        const result = await runtime.request(`/api/agent/default/${question ? 'run' : 'connect'}`, {
           method: 'POST',
           headers: {
             Authorization: 'Bearer browser',
@@ -90,10 +94,21 @@ for (const spec of [refill, delivery])
           question === '/blocked' ? 2 : callsBefore + 1,
         );
       }
-      await send('Ready?');
-      await send();
+      await send(app, 'Ready?');
+      let next = app;
+      if (inspector) {
+        // Simulate another Runtime with only the same opaque identity. The provider
+        // has recorded this thread, but discovery still requires a local grant.
+        const account: Owner = { id: owner.id, threads: new Map() };
+        next = instance(account);
+        const list = async () => (await next.request('/api/chats')).json();
+        expect(await list()).toEqual([]);
+        account.threads.set(threadId, owner.threads.get(threadId)!);
+        expect(await list()).toEqual([{ threadId, updated: expect.any(Number) }]);
+      }
+      await send(next);
       expect(calls).toHaveLength(1);
-      await send('Check refill again');
+      await send(next, 'Check refill again');
       expect(calls).toHaveLength(2);
       for (const { headers } of calls) {
         expect(headers.get('authorization')).toBe(`Bearer ${key}`);
@@ -111,7 +126,15 @@ for (const spec of [refill, delivery])
           : ['Check refill again'],
       );
       expect(data).toMatchObject({ threadId, tools: [], context: [], state: {}, forwardedProps: {} });
-      if (inspector) await send('/blocked');
+      if (inspector) {
+        await send(next, '/blocked');
+        // Only delete the disposable thread this test just created. No bulk cleanup.
+        console.info('Verifying deletion: expect two SDK 404 responses for this test thread.');
+        await inspector.deleteThread({ ...scope, agentId: 'default' });
+        expect(await (await app.request('/api/chats')).json()).toEqual([]);
+        await expect(inspector.getThreadMessages(scope)).rejects.toMatchObject({ status: 404 });
+        await expect(inspector.getThreadEvents(scope)).rejects.toMatchObject({ status: 404 });
+      }
     } finally {
       server.close();
     }

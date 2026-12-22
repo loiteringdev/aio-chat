@@ -1,6 +1,20 @@
 # Compare the open-source Runtime with local CopilotKit Intelligence
 
-**Synthetic evaluation only. Live stack not verified.** No model needed. `npm start` and `npm test` always use in-memory history for the demo, even after local setup. `npm test` also checks the real Intelligence SDK against a small HTTP fixture; that fixture does not run Intelligence, store events or serve WebSockets.
+**Synthetic evaluation only.** [Local results](#local-results) cover the CLI evaluation release, not the hosted or commercial self-hosted service. No model needed. `npm start` and `npm test` always use in-memory history for the demo, even after local setup. `npm test` also checks the real Intelligence SDK against a small HTTP fixture; that fixture does not run Intelligence, store events or serve WebSockets.
+
+## Local results
+
+2026-12-22 · Apple Silicon · rootful Podman · CLI 5.1.0 · local release 1.1.0 · Runtime/React Core 1.93.1 · AG-UI 1.0.5 · Chromium. One local project, synthetic accounts, two HTTP agents, no model. The CLI installed a k3d cluster inside the VM. No separate cluster setup required. The build passed, as did `npm test` (17 tests) and `npm run test:intelligence` (15 tests). The live suite replaces the two offline-only configuration and stand-in HTTP tests; these are overlapping suites, not 32 distinct scenarios.
+
+| Experiment | Observed | Limit |
+| --- | --- | --- |
+| [Browser journeys](tests/embed.spec.ts) | Both viewport widths restored the original card time and message order. Reopening during a slow reply completed with one run request. Stop, support fallback and the generic error path worked. | Reattaching to a running response is not recovery of a dead agent. |
+| [Recording boundary](tests/agent.spec.ts) | The stored events and messages contained the accepted turns, but neither the rejected field marker nor forged browser history. The blocked turn produced an error, not a third card. No truncated or undecodable inspect rows. Browser socket checks confirmed local delivery and replay of the error. | Evidence for these payloads on these APIs only. The raw response reaches the middleware. Earlier allowed text remains visible. |
+| [New Runtime, same identity](tests/agent.spec.ts) | A second Runtime in the same test process listed nothing until supplied the existing owner grant. With only that metadata, reconnect made no agent call. Turn two sent both questions to pharmacy and only the current question to shipping. | Tests independent Runtime objects, **not** durable grants or device login. The demo still loses its authorization map on restart. |
+| [Sign-out during `/slow`](tests/embed.spec.ts) | Before the fix, eight more text deltas and a card arrived in another tab after logout. The host now broadcasts sign-out on its own origin. A regression test verifies the frame is removed, launcher disabled and observed run socket closed. | Cooperative client cleanup only. It does not invalidate outstanding join tokens, revoke remote clients or prove backend cancellation. |
+| [Deletion](tests/agent.spec.ts) | Deleting each disposable agent-test thread removed it from the list. Both message and event reads subsequently returned 404. Expect SDK error logs for these intentional reads. | Not proof of erasure from logs, backups or other systems. Browser tests create additional synthetic records; the suite does not purge the project. |
+
+**Recommendation:** continue with Intelligence as an opt-in history provider. Next test persistently authorized access across a process restart without duplicating transcripts. Require independent evidence of provider-side revocation, retention and export before using customer data.
 
 ## Choose the right installation
 
@@ -21,7 +35,7 @@ podman machine list
 podman ps
 ```
 
-On this Mac, the CLI detected the Podman socket and requested that opt-in. With it set, setup reached a check for **4 GiB available to new containers**, not just 4 GiB allocated. A 2 GiB rootful VM with 5 CPUs failed that check. Try 6 GiB with no other workloads, then retry setup. This is a starting allocation, not a verified end-to-end minimum. Resizing stops all workloads on the VM; only do this after checking both rootful and rootless connections and coordinating downtime. Record the old allocation first.
+On this Mac, the CLI detected the Podman socket and requested that opt-in. With it set, setup reached a check for **4 GiB available to new containers**, not just 4 GiB allocated. A 2 GiB rootful VM with 5 CPUs failed that check. The entire pilot ran on a 6 GiB VM with 5 CPUs and a 100 GiB disk. This is an observed configuration, not a minimum. Skip the resize below if already provisioned. Resizing stops all workloads on the VM; only do this after checking both rootful and rootless connections and coordinating downtime. Record the old allocation first.
 
 ```sh
 podman machine stop podman-machine-default

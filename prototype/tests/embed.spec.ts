@@ -136,3 +136,22 @@ test('the portal still offers support when the embed cannot start', async ({ pag
   await page.getByRole('link', { name: 'Contact support' }).click();
   await expect(page.getByText(/No transcript was shared/)).toBeVisible();
 });
+
+test('sign-out in a second host tab tears down an active chat and its transport', async ({ page, context }) => {
+  await page.goto('/');
+  const other = await context.newPage();
+  await other.goto('/');
+  const chat = await open(page);
+  await expect(chat.getByLabel('Message')).toBeEnabled();
+  // The initial connect is complete. Observe the socket for this run only.
+  const socket = live() ? page.waitForEvent('websocket') : null;
+  await send(page, '/slow');
+  const stream = socket && (await socket);
+  await expect(chat.locator('.assistant')).toContainText('Your');
+  if (stream) expect(stream.isClosed()).toBe(false);
+  await other.locator('#logout').click();
+  await expect(other.getByText(/Signed out/)).toBeVisible();
+  await expect(page.locator('iframe')).toHaveCount(0, { timeout: 2500 });
+  await expect(page.locator('#launch')).toBeDisabled();
+  if (stream) await expect.poll(() => stream.isClosed(), { timeout: 2500 }).toBe(true);
+});

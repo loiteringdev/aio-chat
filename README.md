@@ -2,7 +2,7 @@
 
 A managed, governed conversation experience that enables application teams to deliver AI assistants inside their existing products, using their existing agents, identities, data, and business systems.
 
-**Status: local working web prototype, 2026-12-21.** No hosted service or published SDK. Synthetic data only.
+**Status: local working web prototype, 2026-12-22.** No hosted service or published SDK. Synthetic data only.
 
 [Try Juniper pharmacy and Parcel order tracking](prototype/README.md) — two independent host portals using the same isolated React frame, CopilotKit Runtime integration and two synthetic AG-UI agents. No API key needed.
 
@@ -15,7 +15,7 @@ npm start
 
 Open http://127.0.0.1:4173 for **Ask Juniper** or http://store.localhost:4176 for **Ask Parcel** in Chromium. Compare **Data exposure** on each page. See [what crosses each boundary](prototype/README.md#what-crosses-each-boundary) for the governance walkthrough.
 
-**Optional:** [Evaluate Intelligence locally](prototype/INTELLIGENCE.md) using the CopilotKit CLI (Docker Desktop or explicit Podman selection). The opt-in adapter and tests are included; live history and WebSocket behavior are not yet verified.
+**Optional:** [Evaluate Intelligence locally](prototype/INTELLIGENCE.md) using the CopilotKit CLI (Docker Desktop or explicit Podman selection). Both experiences passed synthetic recording, replay and WebSocket tests on Podman. See [results and remaining limits](prototype/INTELLIGENCE.md#local-results).
 
 ## The first integration
 

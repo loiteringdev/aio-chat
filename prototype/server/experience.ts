@@ -85,7 +85,7 @@ export function exposureManifest(s: Experience, mode: HistoryMode) {
     },
     history: {
       provider: mode,
-      evidence: mode === 'memory' ? 'synthetic-replay-tested' : 'requires-live-verification',
+      evidence: mode === 'memory' ? 'synthetic-replay-tested' : 'local-preview-synthetic-replay-tested',
       content: s.exposure.history,
       activities: s.activities,
       identity: 'placement-scoped-opaque-id',
@@ -93,6 +93,10 @@ export function exposureManifest(s: Experience, mode: HistoryMode) {
       retention: mode === 'memory' ? 'bounded-process-memory' : 'provider-managed-review-required',
     },
     support: { destination: s.supportUrl, transfersTranscript: false },
-    limitations: ['Text is not redacted.', 'A rejected event cannot retract earlier streamed text.'],
+    limitations: [
+      'Text is not redacted.',
+      'A rejected event cannot retract earlier streamed text.',
+      'Host sign-out closes cooperating tabs, not independently held streams.',
+    ],
   };
 }
