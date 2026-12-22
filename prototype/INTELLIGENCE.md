@@ -100,3 +100,5 @@ The [agent tests](tests/agent.spec.ts) require successful cards, then an error f
 - A provider create precedes local grant insertion. A crash between them can strand an inaccessible provider record. Deletion first persists `deleting`, then calls the scoped provider API. Only an acknowledgement or a retry with 404 on both delete and message read removes the grant. Failures keep a non-openable retry entry. No worker, automatic reconciliation, active-run fencing or erasure of other systems. Operator revocation instead leaves a `revoked` row and provider content intact.
 
 **Remaining gates:** separate tenant projects, real identity integration, physical devices, concurrent writes and mid-turn failure, partition handling, live credential revocation, export/deletion across stores, retention and commercial terms. See the [decision checklist](../docs/research/copilotkit-and-ag-ui.md#what-would-change-the-decision).
+
+[Milestone 4 provider decision and reproducible resilience experiments](assurance/README.md).

@@ -8,7 +8,8 @@
     "start:intelligence": "tsx server/index.ts --intelligence",
     "revoke:intelligence": "tsx server/revoke.ts",
     "test:intelligence": "playwright test --config playwright.intelligence.ts",
-    "test": "playwright test"
+    "test": "playwright test",
+    "assure": "ASSURE_LOCAL=0 playwright test -c playwright.assurance.ts browser.spec.ts -g timings && ASSURE_LOCAL=1 playwright test -c playwright.assurance.ts"
   },
   "dependencies": {
     "@ag-ui/client": "1.0.5",
