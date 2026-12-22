@@ -15,7 +15,7 @@ npm start
 
 Open http://127.0.0.1:4173 for **Ask Juniper** or http://store.localhost:4176 for **Ask Parcel** in Chromium. Compare **Data exposure** on each page. See [what crosses each boundary](prototype/README.md#what-crosses-each-boundary) for the governance walkthrough.
 
-**Optional:** [Evaluate Intelligence locally](prototype/INTELLIGENCE.md) using Docker Desktop and the CopilotKit CLI. The opt-in adapter and tests are included; live history and WebSocket behavior are not yet verified.
+**Optional:** [Evaluate Intelligence locally](prototype/INTELLIGENCE.md) using the CopilotKit CLI (Docker Desktop or explicit Podman selection). The opt-in adapter and tests are included; live history and WebSocket behavior are not yet verified.
 
 ## The first integration
 

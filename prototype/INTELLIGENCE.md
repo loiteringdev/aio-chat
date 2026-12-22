@@ -4,12 +4,38 @@
 
 ## Choose the right installation
 
-- [Local evaluation](https://docs.copilotkit.ai/intelligence/self-hosting-local): on macOS the CLI requires **Docker Desktop**, explicitly not Colima. A Developer account qualifies for a renewable 30-day evaluation. This preview includes AG-UI Streams and a local dashboard, not User Memory or Product Analytics. Installation, licensing and updates need internet access. The account used for licensing is distinct from the local dashboard login.
+- [Local evaluation](https://docs.copilotkit.ai/intelligence/self-hosting-local): the published macOS guide describes **Docker Desktop**, not Colima. CLI 5.1.0 also has an explicit Podman option (see below). A Developer account qualifies for a renewable 30-day evaluation. This preview includes AG-UI Streams and a local dashboard, not User Memory or Product Analytics. Installation, licensing and updates need internet access. The account used for licensing is distinct from the local dashboard login.
 - [Team self-hosting](https://docs.copilotkit.ai/intelligence/self-hosting): a separate licensed Kubernetes/Helm deployment with Postgres, Redis, ingress and OIDC. Colima/k3s is **not** an alternative engine for the evaluation CLI. Do not provision a cluster just to try history.
 
 ## First run on macOS
 
-Use a dedicated development machine or allow enough headroom. Docker needs **4 CPUs, 12 GiB of RAM and 40 GiB free disk** after other workloads. This is tight on a 16 GiB Mac. Start Docker Desktop yourself, verify its resources and that `docker info` resolves to Docker Desktop. No need to change Colima. Run these from `prototype/` in your own terminal. The CLI requires a person to review and accept the agreement. Declining it leaves the OSS path available.
+Choose **one** engine. The account login, container engine, local Intelligence stack and app connection are separate. A successful `whoami` does not mean a local project exists.
+
+### Podman (CLI 5.1.0)
+
+With the Podman machine running and its Docker-compatible socket available, set this in the terminal you use for **all** `copilotkit local` commands:
+
+```sh
+export COPILOTKIT_LOCAL_ENGINE=podman
+podman machine list
+podman ps
+```
+
+On this Mac, the CLI detected the Podman socket and requested that opt-in. With it set, setup reached a check for **4 GiB available to new containers**, not just 4 GiB allocated. A 2 GiB rootful VM with 5 CPUs failed that check. Try 6 GiB with no other workloads, then retry setup. This is a starting allocation, not a verified end-to-end minimum. Resizing stops all workloads on the VM; only do this after checking both rootful and rootless connections and coordinating downtime. Record the old allocation first.
+
+```sh
+podman machine stop podman-machine-default
+podman machine set --memory 6144 podman-machine-default
+podman machine start podman-machine-default
+```
+
+### Docker Desktop (documented macOS preview)
+
+The published guide specifies **4 CPUs, 12 GiB RAM and 40 GiB free disk** for this path. Unset `COPILOTKIT_LOCAL_ENGINE`, start Docker Desktop and verify that `docker info` resolves to Docker Desktop. No need to change Colima.
+
+### Common setup
+
+Run these from `prototype/` in your own terminal. The CLI requires a person to review and accept the agreement. Declining it leaves the OSS path available.
 
 ```sh
 npm ci --ignore-scripts
